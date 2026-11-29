@@ -14,7 +14,7 @@ import { SERVICE_CHARGE, sanitizeGoal, sanitizeRates } from './storage.js'
  * memberId. `activity` is every transaction in the account without names,
  * for the account total.
  */
-export function buildAccounts({ userId, accounts, members, profiles, rates, transactions, activity }) {
+export function buildAccounts({ userId, accounts, members, profiles, rates, transactions, activity, changes = [], joins = [] }) {
   const profileById = new Map(profiles.map(p => [p.id, p]))
   const byAccount = (rows) => {
     const map = new Map()
@@ -28,6 +28,8 @@ export function buildAccounts({ userId, accounts, members, profiles, rates, tran
   const membersOf = byAccount(members)
   const ratesOf = byAccount(rates)
   const txnsOf = byAccount(transactions)
+  const changesOf = byAccount(changes)
+  const joinsOf = byAccount(joins)
 
   return accounts
     .slice()
@@ -66,7 +68,13 @@ export function buildAccounts({ userId, accounts, members, profiles, rates, tran
         })),
         // The database has daily charges (migration 017).
         chargesReady: accountMembers.some(m => 'charges' in m),
-        transactions: (txnsOf.get(a.id) ?? []).map(fromRow),
+        // Waiting for the owner's approval (migration 018): shown, never counted.
+        transactions: (txnsOf.get(a.id) ?? []).filter(t => t.status !== 'pending').map(fromRow),
+        pending: (txnsOf.get(a.id) ?? []).filter(t => t.status === 'pending').map(fromRow),
+        approvals: Boolean(a.approvals),
+        approvalsReady: 'approvals' in a,
+        changes: (changesOf.get(a.id) ?? []).map(c => ({ transactionId: c.transaction_id, kind: c.kind, values: c.new_values ?? null })),
+        joinRequests: (joinsOf.get(a.id) ?? []).map(j => ({ userId: j.user_id, name: j.name, createdAt: j.created_at })),
         activity: (activity.get(a.id) ?? []).map(r => ({
           memberKey: r.member_key, type: r.type, amount: Number(r.amount), date: r.date, noFee: Boolean(r.no_fee),
           rates: memberRatesFrom(r.member_rates),
@@ -133,7 +141,10 @@ export async function fetchAccounts(client, userId) {
     readAll(() => client.from('transactions').select('*').order('date').order('created_at').order('id')),
   ])
   const activity = new Map(await Promise.all(accounts.map(async a => [a.id, await readActivity(client, a.id)])))
-  return buildAccounts({ userId, accounts, members, profiles, rates, transactions, activity })
+  // Approvals (migration 018); before it, there's nothing waiting.
+  const [changes, joins] = await Promise.all(['pending_changes', 'join_requests']
+    .map(table => client.from(table).select('*').then(({ data, error }) => (error ? [] : data ?? []))))
+  return buildAccounts({ userId, accounts, members, profiles, rates, transactions, activity, changes, joins })
 }
 
 const toRateRows = (accountId, rates) =>
@@ -303,6 +314,22 @@ export const cloudApi = (client) => ({
   },
   async invitePreview(code) {
     return check(await client.rpc('invite_preview', { code }))?.[0] ?? null
+  },
+  /** Owner: members' entries, changes and joining wait for approval (migration 018). */
+  async setApprovals(accountId, on) {
+    check(await client.from('accounts').update({ approvals: on }).eq('id', accountId))
+  },
+  /** A member asks the owner to edit (`values`) or delete one of their entries. */
+  async requestChange(txnId, kind, values) {
+    const vals = values && { type: values.type, amount: values.amount, date: values.date, note: values.note ?? '', no_fee: values.type === 'withdrawal' && Boolean(values.noFee) }
+    check(await client.rpc('request_change', { txn: txnId, kind, vals }))
+  },
+  async cancelChange(txnId) {
+    check(await client.rpc('cancel_change', { txn: txnId }))
+  },
+  /** Owner: what = 'entry' | 'change' | 'join'. */
+  async decide(accountId, what, id, approve) {
+    check(await client.rpc('decide', { acc: accountId, what, id, approve }))
   },
   async joinAccount(code) {
     return check(await client.rpc('join_account', { code }))

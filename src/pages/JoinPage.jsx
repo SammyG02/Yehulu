@@ -23,6 +23,7 @@ function Invite({ code }) {
   const [preview, setPreview] = useState(undefined)
   const [error, setError] = useState(null)
   const [joining, setJoining] = useState(false)
+  const [waiting, setWaiting] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -36,7 +37,8 @@ function Invite({ code }) {
     setJoining(true)
     setError(null)
     try {
-      await actions.joinAccount(code)
+      const joined = await actions.joinAccount(code)
+      if (joined?.waiting) { setWaiting(true); setJoining(false); return }
       actions.showToast(`You joined ${preview.account_name}`)
       navigate('/', { replace: true })
     } catch (err) {
@@ -46,6 +48,16 @@ function Invite({ code }) {
   }
 
   if (preview === undefined) return <Spinner text="Checking the invite…" />
+
+  if (waiting) {
+    return (
+      <>
+        <h1 className="text-xl font-extrabold tracking-tight">Asked to join {preview.account_name}</h1>
+        <p className="mt-2 text-sm text-muted">The owner lets new people in. Once they approve, it shows up in your accounts.</p>
+        <Link to="/" className="mt-5 inline-block text-sm font-semibold text-brand-ink hover:underline">Go to Yehulu →</Link>
+      </>
+    )
+  }
 
   if (!preview) {
     return (

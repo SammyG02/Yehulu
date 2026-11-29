@@ -48,6 +48,8 @@ const withAccount = (state, fn, id = state.activeId) => ({
 // at one member's transactions. On the device there are no members (null).
 const memberOf = (txn) => txn.memberId ?? null
 const ofMember = (list, memberId) => list.filter(t => memberOf(t) === memberId)
+// Approvals on and you're not the owner: your entries and changes wait for them.
+const waitsForOwner = (account) => Boolean(account.cloud && account.approvals && account.role !== 'owner')
 
 /**
  * The goal a new deposit takes your balance past today, or null: the balance
@@ -401,6 +403,13 @@ export function SavingsProvider({ children }) {
     else delete record.memberId
     const error = overdraftError(memberId, [...current.transactions, record])
     if (error) return error
+    // Approvals on: a member's entry waits for the owner and doesn't count yet.
+    if (waitsForOwner(current)) {
+      setData(d => withAccount(d, a => ({ ...a, pending: [...(a.pending ?? []), record] })))
+      remote(() => api.addTransaction(current.id, record))
+      showToast(`${label(txn)} sent to the owner for approval`)
+      return null
+    }
     setData(d => withAccount(d, a => ({ ...a, transactions: [...a.transactions, record] })))
     // Your own deposit taking you past your goal: celebrate now (and tell your
     // other phones), instead of waiting for the next morning's notification.
@@ -422,11 +431,27 @@ export function SavingsProvider({ children }) {
   /** Returns an error message, or null on success. */
   const updateTransaction = useCallback((id, changes) => {
     const current = activeOf(dataRef.current)
-    const original = current.transactions.find(t => t.id === id)
-    if (!original) return 'This transaction no longer exists.'
-    // Whose money it is never changes on edit.
     const allowed = { ...changes }
     delete allowed.memberId
+    // Your own entry that's still waiting: change it freely (it still waits).
+    const waiting = (current.pending ?? []).find(t => t.id === id)
+    if (waiting) {
+      setData(d => withAccount(d, a => ({ ...a, pending: a.pending.map(t => (t.id === id ? { ...t, ...allowed } : t)) })))
+      remote(() => api.updateTransaction(id, { ...waiting, ...allowed, hadNoFee: Boolean(waiting.noFee) }))
+      showToast('Transaction updated')
+      return null
+    }
+    const original = current.transactions.find(t => t.id === id)
+    if (!original) return 'This transaction no longer exists.'
+    // Approvals on: a member asks the owner instead.
+    if (waitsForOwner(current)) {
+      const values = { ...original, ...allowed }
+      setData(d => withAccount(d, a => ({ ...a, changes: [...(a.changes ?? []).filter(c => c.transactionId !== id), { transactionId: id, kind: 'edit', values }] })))
+      remote(() => api.requestChange(id, 'edit', values))
+      showToast('Change sent to the owner for approval')
+      return null
+    }
+    // Whose money it is never changes on edit.
     const apply = (list) => list.map(t => (t.id === id ? { ...t, ...allowed } : t))
     const error = overdraftError(memberOf(original), apply(current.transactions))
     if (error) return error
@@ -439,6 +464,18 @@ export function SavingsProvider({ children }) {
   /** Resolves to true if deleted. Asks first when it's someone else's or would leave a balance below zero. */
   const deleteTransaction = useCallback(async (txn) => {
     const current = activeOf(dataRef.current)
+    if ((current.pending ?? []).some(t => t.id === txn.id)) {
+      setData(d => withAccount(d, a => ({ ...a, pending: a.pending.filter(t => t.id !== txn.id) })))
+      remote(() => api.deleteTransaction(txn.id))
+      showToast(`${label(txn)} deleted`)
+      return true
+    }
+    if (waitsForOwner(current)) {
+      setData(d => withAccount(d, a => ({ ...a, changes: [...(a.changes ?? []).filter(c => c.transactionId !== txn.id), { transactionId: txn.id, kind: 'delete', values: null }] })))
+      remote(() => api.requestChange(txn.id, 'delete', null))
+      showToast('Deletion sent to the owner for approval')
+      return true
+    }
     const remaining = current.transactions.filter(t => t.id !== txn.id)
     const overdraft = newOverdraft(memberOf(txn), remaining)
     const owner = txn.memberId && txn.memberId !== userId
@@ -692,6 +729,43 @@ export function SavingsProvider({ children }) {
 
   // ---- sharing (signed in) -------------------------------------------------
 
+  // ---- approvals (migration 018) ------------------------------------------
+
+  const setApprovals = useCallback((on) => {
+    const current = activeOf(dataRef.current)
+    setData(d => withAccount(d, a => ({ ...a, approvals: on })))
+    remote(() => api.setApprovals(current.id, on))
+    showToast(on ? "Members' entries now wait for your approval" : 'Approvals off')
+  }, [setData, remote, showToast])
+
+  /** Owner: approve or reject a waiting entry ('entry'), change ('change') or person ('join'). */
+  const decide = useCallback(async (what, id, approve) => {
+    const current = activeOf(dataRef.current)
+    if (current.role !== 'owner') return
+    const entry = what === 'entry' ? (current.pending ?? []).find(t => t.id === id) : null
+    if (approve && entry) {
+      const overdraft = newOverdraft(memberOf(entry), [...current.transactions, entry])
+      if (overdraft && !(await confirm({
+        title: 'Approve anyway?', message: `It leaves their balance below zero on ${formatDate(overdraft)}.`, confirmLabel: 'Approve',
+      }))) return
+    }
+    setData(d => withAccount(d, a => ({
+      ...a,
+      pending: (a.pending ?? []).filter(t => t.id !== id),
+      transactions: approve && entry ? [...a.transactions, entry] : a.transactions,
+      changes: what === 'change' ? (a.changes ?? []).filter(c => c.transactionId !== id) : a.changes,
+      joinRequests: what === 'join' ? (a.joinRequests ?? []).filter(j => j.userId !== id) : a.joinRequests,
+    })))
+    remote(async () => { await api.decide(current.id, what, id, approve); await reload() })
+    showToast(approve ? 'Approved' : 'Rejected')
+  }, [setData, newOverdraft, confirm, remote, reload, showToast])
+
+  const cancelChange = useCallback((txnId) => {
+    setData(d => withAccount(d, a => ({ ...a, changes: (a.changes ?? []).filter(c => c.transactionId !== txnId) })))
+    remote(() => api.cancelChange(txnId))
+    showToast('Request cancelled')
+  }, [setData, remote, showToast])
+
   const setMembersSeeAll = useCallback((value) => {
     const current = activeOf(dataRef.current)
     setData(d => withAccount(d, a => ({ ...a, membersSeeAll: value })))
@@ -829,7 +903,9 @@ export function SavingsProvider({ children }) {
     const id = await api.joinAccount(code)
     writeCloudActive(id)
     openNext.current = id
-    await reload()
+    const accounts = await reload()
+    // Approvals on: the owner lets you in first.
+    if (accounts && !accounts.some(a => a.id === id)) return { id, waiting: true }
     return id
   }, [reload])
 
@@ -849,6 +925,9 @@ export function SavingsProvider({ children }) {
     switchAccount,
     changeRates,
     setMembersSeeAll,
+    setApprovals,
+    decide,
+    cancelChange,
     setInvite,
     removeMember,
     addGuest,
@@ -879,7 +958,7 @@ export function SavingsProvider({ children }) {
     showToast,
     dismissToast,
   }), [addTransaction, updateTransaction, deleteTransaction, updateGoal, renameAccount, addAccount, importStatement, dismissImport, removeStatement, deleteAccount,
-    switchAccount, changeRates, setMembersSeeAll, setInvite, removeMember, addGuest, renameGuest, setMemberRates, setCharges, linkGuest, leaveAccount, joinAccount, invitePreview,
+    switchAccount, changeRates, setMembersSeeAll, setApprovals, decide, cancelChange, setInvite, removeMember, addGuest, renameGuest, setMemberRates, setCharges, linkGuest, leaveAccount, joinAccount, invitePreview,
     uploadLocal, reload, showToast, dismissToast])
 
   const value = useMemo(() => ({

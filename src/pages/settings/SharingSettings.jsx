@@ -86,6 +86,31 @@ function InviteCard() {
   )
 }
 
+function ApprovalsToggle() {
+  const { account, isOwner, actions } = useSavings()
+  if (!account.approvalsReady) return null
+  if (!isOwner) {
+    return account.approvals
+      ? <Card className="p-4 text-sm text-muted">The owner approves new entries, changes and people joining. Yours show as waiting until then.</Card>
+      : null
+  }
+  return (
+    <Card className="p-4">
+      <label className="flex cursor-pointer items-start justify-between gap-4">
+        <span>
+          <span className="block text-sm font-semibold">You approve members' entries</span>
+          <span className="mt-0.5 block text-xs text-muted">
+            {account.approvals
+              ? "On: members' new entries, edits and deletions, and anyone joining, wait for you. Yours and statement imports don't."
+              : 'Off: members add and change their own entries, and the invite link lets people straight in.'}
+          </span>
+        </span>
+        <input type="checkbox" role="switch" checked={account.approvals} onChange={(e) => actions.setApprovals(e.target.checked)} className="mt-1 h-5 w-9 flex-shrink-0 cursor-pointer appearance-none rounded-full bg-line transition before:block before:h-4 before:w-4 before:translate-x-0.5 before:rounded-full before:bg-white before:shadow before:transition checked:bg-brand checked:before:translate-x-[1.1rem]" />
+      </label>
+    </Card>
+  )
+}
+
 function PrivacyCard() {
   const { account, isOwner, actions } = useSavings()
   const confirm = useConfirm()
@@ -291,6 +316,7 @@ export default function SharingSettings() {
       <AccountTabs />
       {isOwner && <InviteCard />}
       <PrivacyCard />
+      <ApprovalsToggle />
       <MemberList />
       {!isOwner && (
         <Card className="overflow-hidden">

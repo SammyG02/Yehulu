@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, CalendarClock, ChartLine, ChevronDown, Che
 import { PageHeader } from '../components/layout/AppShell.jsx'
 import { ChartLegend, LazyBalanceChart } from '../components/charts/LazyBalanceChart.jsx'
 import { MembersCard } from '../components/accounts/MembersCard.jsx'
+import { ApprovalsCard } from '../components/accounts/ApprovalsCard.jsx'
 import { MonthlyInterestSheet } from '../components/MonthlyInterestSheet.jsx'
 import { ScopeSwitch } from '../components/accounts/ScopeSwitch.jsx'
 import { GoalCard } from '../components/GoalPlanner.jsx'
@@ -266,6 +267,7 @@ function SharedStart() {
   return (
     <>
       <PageHeader eyebrow={greeting()} title={account.name} action={<ScopeSwitch />} />
+      <ApprovalsCard />
       <div className="grid items-start gap-3 md:gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-3 md:space-y-5">
           <div className={HERO}>
@@ -323,6 +325,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader eyebrow={greeting()} title={account.name} action={<ScopeSwitch />} />
+      <ApprovalsCard />
       <div className="mb-3 empty:hidden md:mb-5"><InstallBanner /></div>
       {!viewMember && overdraft && <OverdraftBanner date={overdraft} today={today} />}
 

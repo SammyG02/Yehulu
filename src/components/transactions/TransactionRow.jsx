@@ -6,7 +6,8 @@ import { InfoBubble } from '../ui/InfoBubble.jsx'
 
 /** One transaction. Tapping it opens the edit sheet (if you may edit it). */
 export function TransactionRow({ txn, showYear = true }) {
-  const { today, actions, shared, canEdit, memberName } = useSavings()
+  const { today, actions, shared, canEdit, memberName, account } = useSavings()
+  const asked = account.changes?.find(c => c.transactionId === txn.id)
   const editable = canEdit(txn)
   const who = shared && txn.memberId ? memberName(txn.memberId) : null
   const isDeposit = txn.type === 'deposit'
@@ -31,6 +32,9 @@ export function TransactionRow({ txn, showYear = true }) {
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">{title}</span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+            {asked && (
+              <span className="flex-shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 font-semibold text-accent">{asked.kind === 'delete' ? 'Delete asked' : 'Change asked'}</span>
+            )}
             {txn.date > today && (
               <span className="flex-shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 font-semibold text-accent">Scheduled</span>
             )}

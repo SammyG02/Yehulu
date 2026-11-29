@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Plus, ReceiptText } from 'lucide-react'
 import { PageHeader } from '../components/layout/AppShell.jsx'
 import { ScopeSwitch } from '../components/accounts/ScopeSwitch.jsx'
+import { ApprovalsCard } from '../components/accounts/ApprovalsCard.jsx'
 import { TransactionRow } from '../components/transactions/TransactionRow.jsx'
 import { Amount } from '../components/ui/Amount.jsx'
 import { Button } from '../components/ui/Button.jsx'
@@ -85,6 +86,7 @@ export default function ActivityPage() {
         action={<div className="flex items-center gap-2"><ScopeSwitch />{addButton}</div>}
       />
 
+      <ApprovalsCard />
       {transactions.length === 0 ? (
         <Card className="flex flex-col items-center px-6 py-12 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-sunken text-muted">
