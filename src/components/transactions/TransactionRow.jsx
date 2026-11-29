@@ -40,6 +40,12 @@ export function TransactionRow({ txn, showYear = true }) {
             </span>
           </span>
         </span>
+        {/* Without a fee the amount is part of the row, so tapping it edits too. */}
+        {fee === 0 && (
+          <span className={`whitespace-nowrap text-sm font-bold tabular-nums ${isDeposit ? 'text-brand-ink' : 'text-neg'}`}>
+            {shown}
+          </span>
+        )}
       </Main>
       {fee > 0
         ? (
@@ -53,11 +59,7 @@ export function TransactionRow({ txn, showYear = true }) {
             rows={[['Taken out', plain(txn.amount)], ['Fee (0.2%)', plain(fee)], ['Left your account', plain(txn.amount + fee)]]}
           />
         )
-        : (
-          <span className={`whitespace-nowrap text-sm font-bold tabular-nums ${isDeposit ? 'text-brand-ink' : 'text-neg'}`}>
-            {shown}
-          </span>
-        )}
+        : null}
       <ChevronRight className={`hidden h-4 w-4 flex-shrink-0 text-muted sm:block ${editable ? '' : 'invisible'}`} aria-hidden="true" />
     </li>
   )
