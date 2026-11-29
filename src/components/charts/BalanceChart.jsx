@@ -59,13 +59,14 @@ export default function BalanceChart({ ledger, today, compact = false }) {
           dy={6}
         />
         <YAxis
-          hide={compact}
           axisLine={false}
           tickLine={false}
           tick={{ fontSize: 11, fill: colors.muted }}
           tickFormatter={formatCompact}
-          width={44}
-          domain={['auto', 'auto']}
+          width={compact ? 38 : 44}
+          // From zero, so a deposit looks as big as it is and the growth is to scale.
+          domain={[0, 'auto']}
+          tickCount={compact ? 3 : 5}
         />
         <ReferenceLine
           x={today}
@@ -74,8 +75,8 @@ export default function BalanceChart({ ledger, today, compact = false }) {
           label={{ value: 'Today', position: 'insideTopLeft', fill: colors.muted, fontSize: 11, fontWeight: 600 }}
         />
         <Tooltip content={<ChartTooltip />} cursor={{ stroke: colors.muted, strokeDasharray: '3 3' }} />
-        <Area type="monotone" dataKey="actual" stroke={colors.brand} strokeWidth={2.5} fill={`url(#${gradientId}-a)`} isAnimationActive={false} />
-        <Area type="monotone" dataKey="projected" stroke={colors.ink} strokeWidth={2} strokeDasharray="6 5" fill={`url(#${gradientId}-p)`} isAnimationActive={false} />
+        <Area type="linear" dataKey="actual" stroke={colors.brand} strokeWidth={2.5} fill={`url(#${gradientId}-a)`} isAnimationActive={false} />
+        <Area type="linear" dataKey="projected" stroke={colors.ink} strokeWidth={2} strokeDasharray="6 5" fill={`url(#${gradientId}-p)`} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   )
