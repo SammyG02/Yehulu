@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { addDays } from '../../lib/dates.js'
 import { formatCompact, formatDate, formatMoney } from '../../lib/format.js'
 import { useThemeColors } from '../../state/hooks.js'
 
@@ -38,7 +39,12 @@ export default function BalanceChart({ ledger, today, compact = false, goal = nu
       interest: row.interest,
       actual: row.date <= today ? row.balance : null,
       projected: row.date >= today ? row.balance : null,
-    })), [ledger, today, step, goal])
+    }))
+    // The chart starts on the first deposit: begin at zero the day before, so
+    // it's a step up like every other deposit.
+    .reduce((rows, row, i) => (i === 0 && ledger[0].opening === 0 && ledger[0].deposits > 0 && row.date <= today
+      ? [{ date: addDays(row.date, -1), balance: 0, interest: 0, actual: 0, projected: null }, row]
+      : [...rows, row]), []), [ledger, today, step, goal])
 
   return (
     <ResponsiveContainer width="100%" height="100%">
