@@ -11,7 +11,9 @@ import { Card } from '../components/ui/Card.jsx'
 import { Segmented } from '../components/ui/Segmented.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { formatDate, formatMoney, formatPercent } from '../lib/format.js'
-import { effectiveAnnualRate, summarize } from '../lib/interest.js'
+import { addDays, addMonths } from '../lib/dates.js'
+import { effectiveAnnualRate, simulateLedger, summarize } from '../lib/interest.js'
+import { useGoalPlan } from '../hooks/useGoalPlan.js'
 import { toFraction } from '../lib/storage.js'
 import { useLedger, useSavings } from '../state/hooks.js'
 
@@ -25,11 +27,27 @@ const HORIZONS = [
 
 export default function GrowthPage() {
   usePageTitle('Growth')
-  const { account, viewTransactions, today, viewRate: currentRate, actions, scope, viewMember } = useSavings()
-  const [horizon, setHorizon] = useState(90)
-  const ledger = useLedger(horizon)
+  const { account, viewTransactions, viewGoal, rates, today, viewRate: currentRate, actions, scope, viewMember } = useSavings()
+  const [picked, setPicked] = useState(90)
+  // With a goal not reached yet: a view up to the day it's reached, with the
+  // monthly top-ups the goal planner counts.
+  const goalPlan = useGoalPlan(scope === 'all' ? { target: null } : viewGoal)?.plan
+  const goal = useMemo(
+    () => (goalPlan && goalPlan.days > 0 ? { target: viewGoal.target, date: goalPlan.date, monthly: viewGoal.monthly } : null),
+    [goalPlan, viewGoal.target, viewGoal.monthly],
+  )
+  const horizon = picked === 'goal' && !goal ? 90 : picked
+  const options = goal ? [...HORIZONS, { value: 'goal', label: 'Goal', long: 'goal' }] : HORIZONS
+  const plain = useLedger(typeof horizon === 'number' ? horizon : 1)
+  const ledger = useMemo(() => {
+    if (horizon !== 'goal') return plain
+    const end = addDays(goal.date, Math.max(7, Math.round(goal.date === today ? 0 : (new Date(goal.date) - new Date(today)) / 864e5 * 0.08)))
+    const extra = []
+    for (let m = 1; goal.monthly > 0 && addMonths(today, m) <= end; m++) extra.push({ id: `goal-${m}`, type: 'deposit', amount: goal.monthly, date: addMonths(today, m) })
+    return simulateLedger({ transactions: [...viewTransactions, ...extra], rates, fromDate: today, endDate: end })
+  }, [horizon, plain, goal, viewTransactions, rates, today])
   const summary = useMemo(() => summarize(ledger, today), [ledger, today])
-  const { long } = HORIZONS.find(h => h.value === horizon)
+  const long = horizon === 'goal' ? null : HORIZONS.find(h => h.value === horizon).long
   const hasTransactions = viewTransactions.length > 0
 
   return (
@@ -46,19 +64,27 @@ export default function GrowthPage() {
         <Card className="mb-3 md:mb-5">
           <div className="flex flex-col gap-3 p-4 md:flex-row md:items-end md:justify-between">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-muted">Balance in {long}</p>
-              <p className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
-                <Amount value={summary.projectedBalance} />
-              </p>
-              <p className="mt-1 text-sm">
-                <span className="font-bold text-brand-ink">+{formatMoney(summary.projectedInterest)} interest</span>
-                <span className="text-muted"> by {formatDate(ledger[ledger.length - 1].date)}</span>
-              </p>
+              {horizon === 'goal' ? (<>
+                <p className="text-sm font-semibold text-muted">Your {formatMoney(goal.target)} goal</p>
+                <p className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{formatDate(goal.date)}</p>
+                <p className="mt-1 text-sm text-muted">
+                  {goal.monthly > 0 ? `With ${formatMoney(goal.monthly)} added each month` : 'With interest alone'}, at today's rate
+                </p>
+              </>) : (<>
+                <p className="text-sm font-semibold text-muted">Balance in {long}</p>
+                <p className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  <Amount value={summary.projectedBalance} />
+                </p>
+                <p className="mt-1 text-sm">
+                  <span className="font-bold text-brand-ink">+{formatMoney(summary.projectedInterest)} interest</span>
+                  <span className="text-muted"> by {formatDate(ledger[ledger.length - 1].date)}</span>
+                </p>
+              </>)}
             </div>
-            <Segmented options={HORIZONS} value={horizon} onChange={setHorizon} label="Projection length" />
+            <Segmented options={options} value={horizon} onChange={setPicked} label="Projection length" />
           </div>
           <div className="px-2 sm:px-3">
-            <LazyBalanceChart className="h-56 md:h-72" ledger={ledger} today={today} />
+            <LazyBalanceChart className="h-56 md:h-72" ledger={ledger} today={today} goal={horizon === 'goal' ? goal : null} />
           </div>
           <div className="space-y-1 px-4 pb-4 pt-2 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:space-y-0 sm:px-5">
             <ChartLegend />

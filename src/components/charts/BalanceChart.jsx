@@ -22,18 +22,23 @@ function ChartTooltip({ active, payload }) {
  * End-of-day balance for the whole ledger, from the first transaction to the
  * end of the projection: a solid line up to today, then a dashed projection.
  */
-export default function BalanceChart({ ledger, today, compact = false }) {
+export default function BalanceChart({ ledger, today, compact = false, goal = null }) {
   const colors = useThemeColors()
   const gradientId = useId().replace(/:/g, '')
 
+  // Years of days are thinned out (keeping today and the last day), so long views stay quick.
+  const step = Math.max(1, Math.floor(ledger.length / 800))
+  // Over about a year, the axis says which year.
+  const long = ledger.length > 330
   const data = useMemo(() => ledger
+    .filter((row, i) => i % step === 0 || row.date === today || i === ledger.length - 1 || (goal && row.date === goal.date))
     .map(row => ({
       date: row.date,
       balance: row.balance,
       interest: row.interest,
       actual: row.date <= today ? row.balance : null,
       projected: row.date >= today ? row.balance : null,
-    })), [ledger, today])
+    })), [ledger, today, step, goal])
 
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -54,7 +59,7 @@ export default function BalanceChart({ ledger, today, compact = false }) {
           axisLine={false}
           tickLine={false}
           tick={{ fontSize: 11, fill: colors.muted }}
-          tickFormatter={(key) => formatDate(key, { day: 'numeric', month: 'short' })}
+          tickFormatter={(key) => formatDate(key, long ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' })}
           minTickGap={compact ? 48 : 32}
           dy={6}
         />
@@ -74,6 +79,15 @@ export default function BalanceChart({ ledger, today, compact = false }) {
           strokeDasharray="2 4"
           label={{ value: 'Today', position: 'insideTopLeft', fill: colors.muted, fontSize: 11, fontWeight: 600 }}
         />
+        {goal && (
+          <ReferenceLine
+            y={goal.target}
+            stroke={colors.brand}
+            strokeDasharray="4 4"
+            label={{ value: 'Goal', position: 'insideBottomLeft', fill: colors.brand, fontSize: 11, fontWeight: 700 }}
+          />
+        )}
+        {goal && <ReferenceLine x={goal.date} stroke={colors.brand} strokeDasharray="2 4" />}
         <Tooltip content={<ChartTooltip />} cursor={{ stroke: colors.muted, strokeDasharray: '3 3' }} />
         <Area type="linear" dataKey="actual" stroke={colors.brand} strokeWidth={2.5} fill={`url(#${gradientId}-a)`} isAnimationActive={false} />
         <Area type="linear" dataKey="projected" stroke={colors.ink} strokeWidth={2} strokeDasharray="6 5" fill={`url(#${gradientId}-p)`} isAnimationActive={false} />
