@@ -10,12 +10,13 @@ import { supabase } from '../../lib/supabase.js'
 import { useAuth, useSavings } from '../../state/hooks.js'
 
 const SWITCH = 'mt-1 h-5 w-9 flex-shrink-0 cursor-pointer appearance-none rounded-full bg-line transition before:block before:h-4 before:w-4 before:translate-x-0.5 before:rounded-full before:bg-white before:shadow before:transition checked:bg-brand checked:before:translate-x-[1.1rem]'
-const DEFAULTS = { weekly: true, goal: true, reminder: true, reminder_day: 1, shared: true }
+const DEFAULTS = { weekly: true, goal: true, reminder: true, reminder_day: 1, shared: true, approvals: true }
 const KINDS = [
   ['weekly', 'Weekly interest summary', 'Sunday morning: what you earned this week and your balance.'],
   ['goal', 'Goal reached', 'The morning after your balance passes your savings goal.'],
   ['reminder', 'Monthly deposit reminder', "On a day you choose, if you've set a monthly amount in your goal."],
   ['shared', 'Money added to shared accounts', 'When someone adds money to an account you share and can see.'],
+  ['approvals', 'Approvals', 'When something waits for your approval, and when yours is approved or not.'],
 ]
 
 /** Notifications: turn them on for this phone, and choose which ones. */
@@ -27,11 +28,15 @@ export default function NotificationsSettings() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [prefs, setPrefs] = useState(DEFAULTS)
+  // The approvals switch needs migration 019; until then it's left out.
+  const [hasApprovals, setHasApprovals] = useState(false)
 
   const load = useCallback(async () => {
     setOn(await isOnForMe(supabase).catch(() => false))
-    const { data } = await supabase.from('push_settings').select('weekly, goal, reminder, reminder_day, shared').maybeSingle()
+    const { data } = await supabase.from('push_settings').select('*').maybeSingle()
     if (data) setPrefs({ ...DEFAULTS, ...data })
+    const probe = await supabase.from('push_settings').select('approvals').limit(0)
+    setHasApprovals(!probe.error)
   }, [])
   useEffect(() => { if (user && supabase && support === 'ok') load() }, [user, support, load])
 
@@ -63,7 +68,8 @@ export default function NotificationsSettings() {
     const before = prefs
     const next = { ...prefs, ...change }
     setPrefs(next)
-    const { error: err } = await supabase.from('push_settings').upsert({ user_id: user.id, ...next })
+    const { approvals, ...rest } = next
+    const { error: err } = await supabase.from('push_settings').upsert({ user_id: user.id, ...rest, ...(hasApprovals ? { approvals } : {}) })
     // Not saved: put the switch back, so it never shows a choice that isn't kept.
     if (err) { setPrefs(before); setError(`Couldn't save that: ${err.message}`) }
   }
@@ -97,7 +103,7 @@ export default function NotificationsSettings() {
 
           {/* Which kinds: only once this phone gets notifications at all. */}
           {on && <Card className="divide-y divide-line">
-            {KINDS.map(([key, label, hint]) => (
+            {KINDS.filter(([key]) => key !== 'approvals' || hasApprovals).map(([key, label, hint]) => (
               <div key={key} className="p-4">
                 <label className="flex cursor-pointer items-start justify-between gap-4">
                   <span>

@@ -14,7 +14,10 @@ function ChartTooltip({ active, payload }) {
         {row.actual == null && ' · projected'}
       </p>
       <p className="mt-0.5 text-base font-bold tabular-nums">{formatMoney(row.balance)}</p>
-      {row.interest > 0 && <p className="text-xs font-semibold text-brand-ink">+{formatMoney(row.interest)} interest</p>}
+      <p className="text-[11px] text-muted">at the end of the day</p>
+      {row.deposits > 0 && <p className="mt-1 text-xs font-semibold">Deposited {formatMoney(row.deposits)}</p>}
+      {row.withdrawals > 0 && <p className="mt-1 text-xs font-semibold text-neg">Taken out {formatMoney(row.withdrawals + row.fees)}</p>}
+      {row.interest > 0 && <p className="text-xs font-semibold text-brand-ink">+{formatMoney(row.interest)} interest overnight</p>}
     </div>
   )
 }
@@ -37,13 +40,16 @@ export default function BalanceChart({ ledger, today, compact = false, goal = nu
       date: row.date,
       balance: row.balance,
       interest: row.interest,
+      deposits: row.deposits,
+      withdrawals: row.withdrawals,
+      fees: row.fees,
       actual: row.date <= today ? row.balance : null,
       projected: row.date >= today ? row.balance : null,
     }))
     // The chart starts on the first deposit: begin at zero the day before, so
     // it's a step up like every other deposit.
     .reduce((rows, row, i) => (i === 0 && ledger[0].opening === 0 && ledger[0].deposits > 0 && row.date <= today
-      ? [{ date: addDays(row.date, -1), balance: 0, interest: 0, actual: 0, projected: null }, row]
+      ? [{ date: addDays(row.date, -1), balance: 0, interest: 0, deposits: 0, withdrawals: 0, fees: 0, actual: 0, projected: null }, row]
       : [...rows, row]), []), [ledger, today, step, goal])
 
   return (

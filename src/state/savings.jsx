@@ -82,6 +82,24 @@ async function notifyGoal(accountId, target) {
   } catch { /* the in-app celebration already happened */ }
 }
 
+/**
+ * Approvals (see api/push/approval.js): { asked: 'entry' | 'change' | 'join', id }
+ * tells the owner something waits; { decided: accountId } tells members what
+ * the owner decided. Best effort: never blocks anything.
+ */
+async function notifyApproval(message) {
+  try {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    if (!token) return
+    await fetch('/api/push/approval', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(message),
+    })
+  } catch { /* the app shows what waits anyway */ }
+}
+
 /** Asks the server to notify the others in a shared account (see api/push/activity.js). */
 async function notifyShared(transactionId) {
   try {
@@ -406,7 +424,7 @@ export function SavingsProvider({ children }) {
     // Approvals on: a member's entry waits for the owner and doesn't count yet.
     if (waitsForOwner(current)) {
       setData(d => withAccount(d, a => ({ ...a, pending: [...(a.pending ?? []), record] })))
-      remote(() => api.addTransaction(current.id, record))
+      remote(async () => { await api.addTransaction(current.id, record); notifyApproval({ asked: 'entry', id: record.id }) })
       showToast(`${label(txn)} sent to the owner for approval`)
       return null
     }
@@ -447,7 +465,7 @@ export function SavingsProvider({ children }) {
     if (waitsForOwner(current)) {
       const values = { ...original, ...allowed }
       setData(d => withAccount(d, a => ({ ...a, changes: [...(a.changes ?? []).filter(c => c.transactionId !== id), { transactionId: id, kind: 'edit', values }] })))
-      remote(() => api.requestChange(id, 'edit', values))
+      remote(async () => { await api.requestChange(id, 'edit', values); notifyApproval({ asked: 'change', id }) })
       showToast('Change sent to the owner for approval')
       return null
     }
@@ -472,7 +490,7 @@ export function SavingsProvider({ children }) {
     }
     if (waitsForOwner(current)) {
       setData(d => withAccount(d, a => ({ ...a, changes: [...(a.changes ?? []).filter(c => c.transactionId !== txn.id), { transactionId: txn.id, kind: 'delete', values: null }] })))
-      remote(() => api.requestChange(txn.id, 'delete', null))
+      remote(async () => { await api.requestChange(txn.id, 'delete', null); notifyApproval({ asked: 'change', id: txn.id }) })
       showToast('Deletion sent to the owner for approval')
       return true
     }
@@ -756,7 +774,7 @@ export function SavingsProvider({ children }) {
       changes: what === 'change' ? (a.changes ?? []).filter(c => c.transactionId !== id) : a.changes,
       joinRequests: what === 'join' ? (a.joinRequests ?? []).filter(j => j.userId !== id) : a.joinRequests,
     })))
-    remote(async () => { await api.decide(current.id, what, id, approve); await reload() })
+    remote(async () => { await api.decide(current.id, what, id, approve); notifyApproval({ decided: current.id }); await reload() })
     showToast(approve ? 'Approved' : 'Rejected')
   }, [setData, newOverdraft, confirm, remote, reload, showToast])
 
@@ -905,7 +923,10 @@ export function SavingsProvider({ children }) {
     openNext.current = id
     const accounts = await reload()
     // Approvals on: the owner lets you in first.
-    if (accounts && !accounts.some(a => a.id === id)) return { id, waiting: true }
+    if (accounts && !accounts.some(a => a.id === id)) {
+      notifyApproval({ asked: 'join', id })
+      return { id, waiting: true }
+    }
     return id
   }, [reload])
 
