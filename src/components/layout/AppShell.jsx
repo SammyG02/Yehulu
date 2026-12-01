@@ -1,4 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { onUpdateReady, updateReady } from '../../lib/update.js'
 import { Outlet, useLocation } from 'react-router'
 import { useSavings } from '../../state/hooks.js'
 import { TransactionComposer } from '../transactions/TransactionComposer.jsx'
@@ -7,6 +9,22 @@ import { CloudGate } from './CloudGate.jsx'
 import { ImportProgress } from './ImportProgress.jsx'
 import { PullToRefresh } from './PullToRefresh.jsx'
 import { TopBar } from './TopBar.jsx'
+
+/** A new version is out while the app is open: update when it suits you. */
+function UpdateBar() {
+  const ready = useSyncExternalStore(onUpdateReady, updateReady)
+  if (!ready) return null
+  return (
+    <div className="fixed inset-x-0 top-[calc(0.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-4">
+      <div role="status" className="flex w-full max-w-sm items-center justify-between gap-3 rounded-2xl bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand shadow-float">
+        <span>New version ready</span>
+        <button type="button" onClick={() => window.location.reload()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#04160c] px-3 py-1.5 text-white">
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Update
+        </button>
+      </div>
+    </div>
+  )
+}
 
 function Toast() {
   const { toast, actions } = useSavings()
@@ -69,6 +87,7 @@ export function AppShell() {
       <BottomNav />
       <TransactionComposer />
       <ImportProgress />
+      <UpdateBar />
       <Toast />
     </div>
   )

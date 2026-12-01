@@ -1,4 +1,5 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { markBusy } from '../../lib/update.js'
 import { Link, useNavigate } from 'react-router'
 import { CircleCheck, FileText, TriangleAlert } from 'lucide-react'
 import { SettingsPanel } from '../../components/settings/SettingsUI.jsx'
@@ -127,6 +128,8 @@ function Choice({ checked, onPick, title, detail, disabled = false }) {
 
 /** Step 2: what was found, the check against the statement, and where it goes. */
 function Review({ result, fileCount, onDone, onCancel }) {
+  // A statement being reviewed isn't lost to an automatic update.
+  useEffect(() => markBusy(), [])
   const { accounts, me, today, importing, actions } = useSavings()
   const busy = Boolean(importing)
   // One id for this import, however often it's tried: it's never saved twice.

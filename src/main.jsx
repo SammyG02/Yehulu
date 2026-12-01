@@ -6,6 +6,7 @@ import '@fontsource-variable/manrope'
 import './index.css'
 // Catches Android's install prompt as early as possible.
 import './lib/install.js'
+import { watchForUpdates } from './lib/update.js'
 import App from './App.jsx'
 import { AuthProvider } from './state/auth.jsx'
 import { ConfirmProvider } from './state/confirm.jsx'
@@ -29,18 +30,8 @@ if (Capacitor.isNativePlatform()) {
     .then((names) => names.forEach((n) => window.caches.delete(n)))
     .catch(() => {})
 
-  // A home-screen app can stay open for days. When it comes back to the front,
-  // see whether a new version is out and reload if so.
-  const current = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src')
-  const check = async () => {
-    if (!current || !navigator.onLine) return
-    try {
-      const html = await (await fetch('/', { cache: 'no-store' })).text()
-      const latest = html.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1]
-      if (latest && latest !== current) window.location.reload()
-    } catch { /* offline or blocked: try again next time */ }
-  }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check() })
+  // New versions: reloads when you come back to the app, or offers an Update bar.
+  watchForUpdates()
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(
