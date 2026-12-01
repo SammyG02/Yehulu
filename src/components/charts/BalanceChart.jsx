@@ -95,8 +95,8 @@ export default function BalanceChart({ ledger, today, compact = false, goal = nu
         )}
         {goal && <ReferenceLine x={goal.date} stroke={colors.brand} strokeDasharray="2 4" />}
         <Tooltip content={<ChartTooltip />} cursor={{ stroke: colors.muted, strokeDasharray: '3 3' }} />
-        <Area type="linear" dataKey="actual" stroke={colors.brand} strokeWidth={2.5} fill={`url(#${gradientId}-a)`} isAnimationActive={false} />
-        <Area type="linear" dataKey="projected" stroke={colors.ink} strokeWidth={2} strokeDasharray="6 5" fill={`url(#${gradientId}-p)`} isAnimationActive={false} />
+        <Area type="stepAfter" dataKey="actual" stroke={colors.brand} strokeWidth={2.5} fill={`url(#${gradientId}-a)`} isAnimationActive={false} />
+        <Area type="stepAfter" dataKey="projected" stroke={colors.ink} strokeWidth={2} strokeDasharray="6 5" fill={`url(#${gradientId}-p)`} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   )
