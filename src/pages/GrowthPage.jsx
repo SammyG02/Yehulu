@@ -5,14 +5,15 @@ import { ChartLegend, LazyBalanceChart } from '../components/charts/LazyBalanceC
 import { DailyBreakdown } from '../components/DailyBreakdown.jsx'
 import { ScopeSwitch } from '../components/accounts/ScopeSwitch.jsx'
 import { GoalCard, GoalPlanner } from '../components/GoalPlanner.jsx'
+import { MonthlyPlan } from '../components/MonthlyPlan.jsx'
 import { Amount } from '../components/ui/Amount.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { Card } from '../components/ui/Card.jsx'
 import { Segmented } from '../components/ui/Segmented.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { formatDate, formatMoney, formatPercent } from '../lib/format.js'
-import { addDays, addMonths } from '../lib/dates.js'
-import { effectiveAnnualRate, simulateLedger, summarize } from '../lib/interest.js'
+import { addDays } from '../lib/dates.js'
+import { effectiveAnnualRate, simulatePlan, summarize } from '../lib/interest.js'
 import { useGoalPlan } from '../hooks/useGoalPlan.js'
 import { toFraction } from '../lib/storage.js'
 import { useLedger, useSavings } from '../state/hooks.js'
@@ -39,13 +40,15 @@ export default function GrowthPage() {
   const horizon = picked === 'goal' && !goal ? 90 : picked
   const options = goal ? [...HORIZONS, { value: 'goal', label: 'Goal', long: 'goal' }] : HORIZONS
   const plain = useLedger(typeof horizon === 'number' ? horizon : 1)
-  const ledger = useMemo(() => {
-    if (horizon !== 'goal') return plain
-    const end = addDays(goal.date, Math.max(7, Math.round(goal.date === today ? 0 : (new Date(goal.date) - new Date(today)) / 864e5 * 0.08)))
-    const extra = []
-    for (let m = 1; goal.monthly > 0 && addMonths(today, m) <= end; m++) extra.push({ id: `goal-${m}`, type: 'deposit', amount: goal.monthly, date: addMonths(today, m) })
-    return simulateLedger({ transactions: [...viewTransactions, ...extra], rates, fromDate: today, endDate: end })
-  }, [horizon, plain, goal, viewTransactions, rates, today])
+  // One person's money with a monthly plan: the projection follows the plan.
+  const monthly = scope === 'all' ? 0 : viewGoal.monthly
+  const { ledger, runsOut } = useMemo(() => {
+    if (horizon !== 'goal' && !monthly) return { ledger: plain, runsOut: null }
+    const end = horizon === 'goal'
+      ? addDays(goal.date, Math.max(7, Math.round(goal.date === today ? 0 : (new Date(goal.date) - new Date(today)) / 864e5 * 0.08)))
+      : addDays(today, horizon - 1)
+    return simulatePlan({ transactions: viewTransactions, rates, today, endDate: end, monthly })
+  }, [horizon, plain, goal, monthly, viewTransactions, rates, today])
   const summary = useMemo(() => summarize(ledger, today), [ledger, today])
   const long = horizon === 'goal' ? null : HORIZONS.find(h => h.value === horizon).long
   const hasTransactions = viewTransactions.length > 0
@@ -68,7 +71,7 @@ export default function GrowthPage() {
                 <p className="text-sm font-semibold text-muted">Your {formatMoney(goal.target)} goal</p>
                 <p className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{formatDate(goal.date)}</p>
                 <p className="mt-1 text-sm text-muted">
-                  {goal.monthly > 0 ? `With ${formatMoney(goal.monthly)} added each month` : 'With interest alone'}, at today's rate
+                  {goal.monthly > 0 ? `With ${formatMoney(goal.monthly)} put in each month` : goal.monthly < 0 ? `Taking out ${formatMoney(-goal.monthly)} each month` : 'With interest alone'}, at today's rate
                 </p>
               </>) : (<>
                 <p className="text-sm font-semibold text-muted">Balance in {long}</p>
@@ -79,6 +82,12 @@ export default function GrowthPage() {
                   <span className="font-bold text-brand-ink">+{formatMoney(summary.projectedInterest)} interest</span>
                   <span className="text-muted"> by {formatDate(ledger[ledger.length - 1].date)}</span>
                 </p>
+                {monthly !== 0 && (
+                  <p className="mt-0.5 text-xs text-muted">
+                    With your plan: {monthly > 0 ? 'put in' : 'take out'} {formatMoney(Math.abs(monthly))} a month. <a href="#plan" className="font-semibold text-brand-ink underline underline-offset-2">Change</a>
+                  </p>
+                )}
+                {runsOut && <p className="mt-0.5 text-xs font-semibold text-neg">Your money runs out in {formatDate(runsOut, { month: 'long', year: 'numeric' })}.</p>}
               </>)}
             </div>
             <Segmented options={options} value={horizon} onChange={setPicked} label="Projection length" />
@@ -109,6 +118,7 @@ export default function GrowthPage() {
       <div className="grid items-start gap-3 md:gap-5 lg:grid-cols-2">
         {/* Your own goal can be planned; a member's is shown as they see it; the
             whole account has no goal. Keyed so the form follows the open account. */}
+        {scope === 'me' && <MonthlyPlan key={`plan-${account.id}`} />}
         {scope === 'me' && <GoalPlanner key={account.id} />}
         {viewMember && <GoalCard balance={summary.balance} />}
         {hasTransactions && <DailyBreakdown ledger={ledger} today={today} />}

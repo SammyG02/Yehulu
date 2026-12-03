@@ -71,7 +71,7 @@ export default function BalanceChart({ ledger, today, compact = false, goal = nu
           axisLine={false}
           tickLine={false}
           tick={{ fontSize: 11, fill: colors.muted }}
-          tickFormatter={(key) => formatDate(key, long ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' })}
+          tickFormatter={(key) => formatDate(key, long ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' })}
           minTickGap={compact ? 48 : 32}
           dy={6}
         />

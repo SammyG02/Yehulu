@@ -118,13 +118,13 @@ export const ratesOf = (account, memberId) => withCharges(plainRatesOf(account, 
 export const chargesOf = (account, memberId) =>
   (account.members ? account.members.find(m => m.id === memberId)?.charges : account.charges) ?? []
 
-/** Savings goal: a target balance and an optional monthly top-up. */
+/** Savings goal: a target balance, and a monthly plan: put in (positive) or take out (negative) each month. */
 export const sanitizeGoal = (goal) => {
   const target = Number(goal?.target)
   const monthly = Number(goal?.monthly)
   return {
     target: target > 0 ? Math.round(target * 100) / 100 : null,
-    monthly: monthly > 0 ? Math.round(monthly * 100) / 100 : 0,
+    monthly: Number.isFinite(monthly) && Math.abs(monthly) < 1e12 ? Math.round(monthly * 100) / 100 || 0 : 0,
   }
 }
 

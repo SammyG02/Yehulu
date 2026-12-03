@@ -107,9 +107,10 @@ test('toRates turns the rate history into fractions', () => {
     [{ from: TODAY, annualRate: 0, serviceCharge: 0 }])
 })
 
-test('sanitizeGoal: positive numbers to the cent, everything else is "no goal"', () => {
+test('sanitizeGoal: a positive target, a monthly plan in or out, to the cent; anything else is "none"', () => {
   assert.deepEqual(sanitizeGoal({ target: '50000.555', monthly: '1000' }), { target: 50000.56, monthly: 1000 })
-  for (const bad of [null, undefined, {}, { target: 0 }, { target: -5, monthly: -1 }, { target: 'abc', monthly: 'x' }, { target: '' }]) {
+  assert.deepEqual(sanitizeGoal({ target: -5, monthly: -1 }), { target: null, monthly: -1 }, 'taking out')
+  for (const bad of [null, undefined, {}, { target: 0 }, { target: -5 }, { target: 'abc', monthly: 'x' }, { target: '' }]) {
     assert.deepEqual(sanitizeGoal(bad), { target: null, monthly: 0 }, JSON.stringify(bad))
   }
 })

@@ -19,7 +19,7 @@ function PlanResult({ goal, result }) {
     return (
       <p className="text-sm">
         <span className="font-semibold">Not within 30 years</span> at this rate.
-        {!goal.monthly && <span className="text-muted"> Try adding a monthly top-up.</span>}
+        {goal.monthly <= 0 && <span className="text-muted"> Try putting money in each month (Monthly plan).</span>}
       </p>
     )
   }
@@ -37,8 +37,8 @@ function PlanResult({ goal, result }) {
           <dd className="font-bold tabular-nums">{formatMoney(plan.interest)}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">New money in</dt>
-          <dd className="font-bold tabular-nums">{formatMoney(plan.deposits)}</dd>
+          <dt className="text-xs text-muted">{plan.deposits < 0 ? 'Taken out' : 'New money in'}</dt>
+          <dd className="font-bold tabular-nums">{formatMoney(Math.abs(plan.deposits))}</dd>
         </div>
       </dl>
       {goal.monthly > 0 && (
@@ -56,12 +56,11 @@ function PlanResult({ goal, result }) {
 export function GoalPlanner() {
   const { goal, actions } = useSavings()
   const [target, setTarget] = useState(goal.target ? String(goal.target) : '')
-  const [monthly, setMonthly] = useState(goal.monthly ? String(goal.monthly) : '')
 
-  const update = (nextTarget, nextMonthly) => {
+  // The monthly amount is the Monthly plan's (one plan for both).
+  const update = (nextTarget) => {
     setTarget(nextTarget)
-    setMonthly(nextMonthly)
-    actions.updateGoal(sanitizeGoal({ target: nextTarget, monthly: nextMonthly }))
+    actions.updateGoal(sanitizeGoal({ target: nextTarget, monthly: goal.monthly }))
   }
 
   // Planning simulates up to 30 years day by day; let typing stay responsive.
@@ -72,14 +71,11 @@ export function GoalPlanner() {
     <Card id="goal" className="scroll-mt-24">
       <CardHeader title="Savings goal" subtitle="Find out when you'll reach a target balance." />
       <div className="space-y-3 p-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field id="goal-target" label="Target balance">
-            <MoneyInput id="goal-target" value={target} onValueChange={(v) => update(v, monthly)} />
-          </Field>
-          <Field id="goal-monthly" label="Monthly top-up" optional>
-            <MoneyInput id="goal-monthly" value={monthly} onValueChange={(v) => update(target, v)} />
-          </Field>
-        </div>
+        <Field id="goal-target" label="Target balance" hint={goal.monthly
+          ? `With your monthly plan: ${goal.monthly > 0 ? 'put in' : 'take out'} ${formatMoney(Math.abs(goal.monthly))} a month.`
+          : 'With interest alone. Add a monthly plan above to get there sooner.'}>
+          <MoneyInput id="goal-target" value={target} onValueChange={update} />
+        </Field>
         <div className="rounded-2xl bg-sunken p-4">
           <PlanResult goal={deferredGoal} result={result} />
         </div>

@@ -237,20 +237,68 @@ export function findNewOverdraft(before, after, rates, afterRates = rates) {
 }
 
 /**
+ * A monthly plan on top of the transactions: `monthly` put in (positive) or
+ * taken out (negative) on today's day of the month, from next month on, up to
+ * `endDate`. Each withdrawal pays the 0.2% fee, like a real one. When the
+ * money runs out, the last withdrawal takes only what's left and the plan
+ * stops there.
+ * Returns { ledger, runsOut (date or null), moved (total put in, or taken out incl. fees) }.
+ */
+export function simulatePlan({ transactions, rates, today, endDate, monthly = 0 }) {
+  const moves = []
+  for (let month = 1; monthly !== 0 && addMonths(today, month) <= endDate; month++) {
+    moves.push({ id: `plan-${month}`, type: monthly > 0 ? 'deposit' : 'withdrawal', amount: Math.abs(monthly), date: addMonths(today, month) })
+  }
+  let runsOut = null
+  let rows
+  for (;;) {
+    rows = simulateLedger({ transactions: [...transactions, ...moves], rates, fromDate: today, endDate })
+    if (monthly >= 0) break
+    const short = rows.find(r => r.date > today && r.available < -CENT && moves.some(m => m.date === r.date))
+    if (!short) break
+    // Take only what's there that day (with its fee), and nothing after.
+    const at = moves.findIndex(m => m.date === short.date)
+    const there = toCents(short.available + moves[at].amount + feeOf(moves[at]))
+    let cents = Math.floor(there / (1 + WITHDRAWAL_FEE_RATE))
+    while (cents > 0 && cents + toCents(withdrawalFee(cents / 100)) > there) cents--
+    moves.splice(at)
+    if (cents > 0) moves.push({ id: `plan-last`, type: 'withdrawal', amount: cents / 100, date: short.date })
+    runsOut = short.date
+  }
+  const moved = moves.reduce((sum, m) => sum + m.amount + feeOf(m), 0)
+  return { ledger: rows, runsOut, moved: Math.round(moved * 100) / 100 }
+}
+
+/**
+ * The most you can take out each month and keep your balance level: after a
+ * year of taking it monthly (each with its fee), the balance is still at least
+ * today's. Months differ in length, so some months dip a little and others
+ * make it up. Includes a standing order, if the rates have one. Whole Birr.
+ */
+export function levelWithdrawal({ transactions, rates, today }) {
+  const end = addMonths(today, 12)
+  const balanceToday = simulateLedger({ transactions, rates, fromDate: today, endDate: today }).find(r => r.date === today)?.available ?? 0
+  const after = (birr) => simulatePlan({ transactions, rates, today, endDate: end, monthly: -birr }).ledger.at(-1).balance
+  if (balanceToday <= 0 || after(0) < balanceToday) return 0
+  let lo = 0
+  let hi = Math.ceil(balanceToday)
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (after(mid) >= balanceToday) lo = mid
+    else hi = mid
+  }
+  return lo
+}
+
+/**
  * Savings goal planner: when does the balance first reach `target`?
- * Optionally adds `monthlyDeposit` on today's day-of-month, starting next month.
+ * With a monthly plan (`monthlyDeposit`: put in if positive, taken out if
+ * negative) on today's day of the month, starting next month.
  * Returns null if the goal isn't reached within `maxYears`.
  */
 export function planGoal({ transactions, rates, today, target, monthlyDeposit = 0, maxYears = 30 }) {
   const endDate = addDays(today, maxYears * 365)
-  const extra = []
-  if (monthlyDeposit > 0) {
-    for (let month = 1; month <= maxYears * 12; month++) {
-      extra.push({ id: `plan-${month}`, type: 'deposit', amount: monthlyDeposit, date: addMonths(today, month) })
-    }
-  }
-
-  const rows = simulateLedger({ transactions: [...transactions, ...extra], rates, fromDate: today, endDate })
+  const { ledger: rows } = simulatePlan({ transactions, rates, today, endDate, monthly: monthlyDeposit })
   let interest = 0
   let deposits = 0
   for (const row of rows) {
