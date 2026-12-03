@@ -429,7 +429,7 @@ function Review({ result, fileCount, onDone, onCancel }) {
         {expected && (
           <p className="text-xs text-muted">
             Before this statement the app expected {formatMoney(expected.balance)}
-            {Math.abs(expected.off) < 0.005 ? ', exactly right.' : `: ${formatMoney(Math.abs(expected.off))} too ${expected.off > 0 ? 'low' : 'high'}. Money not added in the app, a different rate or a daily charge explains a difference.`}
+            {Math.abs(expected.off) < 0.005 ? ', exactly right.' : `: ${formatMoney(Math.abs(expected.off))} too ${expected.off > 0 ? 'low' : 'high'}. Money not added in the app, a different rate or a standing order explains a difference.`}
           </p>
         )}
         {Math.abs(result.closing - check.end.yehulu) >= 0.005 && (
@@ -567,7 +567,7 @@ function ChargeHint() {
   if (!found || chargesOf(account, me).some(c => c.amount > 0 || c.from > today) || (account.cloud && !account.chargesReady)) return null
   return (
     <p className="rounded-xl bg-sunken px-4 py-3 text-sm">
-      This account is charged {formatMoney(found.amount)} a day.{' '}
+      This account has a standing order of {formatMoney(found.amount)} a day.{' '}
       <Link to="/settings/charge" className="font-semibold text-brand-ink underline underline-offset-2">Keep counting it</Link>
     </p>
   )

@@ -63,7 +63,7 @@ export const SETTINGS_SECTIONS = [
   },
   // Inside other sections (not rows in the menu): their pages and links stay.
   { path: 'logic', label: 'Rate', parent: 'accounts', icon: Calculator, Component: LogicSettings },
-  { path: 'charge', label: 'Daily charge', parent: 'accounts', icon: Calculator, Component: ChargeSettings },
+  { path: 'charge', label: 'Standing order', parent: 'accounts', icon: Calculator, Component: ChargeSettings },
   { path: 'sharing', label: 'Sharing', parent: 'accounts', icon: Users, Component: SharingSettings },
   { path: 'import', label: 'Import statement', parent: 'data', icon: FileText, Component: ImportSettings },
 ]

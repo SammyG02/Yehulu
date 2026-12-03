@@ -51,20 +51,20 @@ function ChargePanel({ who }) {
   const save = (list, message) => { actions.setCharges(who, list, message); setChanging(false) }
 
   const stop = async () => {
-    if (await confirm({ title: 'Stop the daily charge?', message: 'It ends today. Days before today keep it.', confirmLabel: 'Stop' })) {
-      save([...charges.filter(c => c.from < today), { from: today, amount: 0 }], 'Daily charge stopped')
+    if (await confirm({ title: 'Stop the standing order?', message: 'It ends today. Days before today keep it.', confirmLabel: 'Stop' })) {
+      save([...charges.filter(c => c.from < today), { from: today, amount: 0 }], 'Standing order stopped')
     }
   }
   const removeAll = async () => {
-    if (await confirm({ title: 'Remove the daily charge?', message: 'Everything is worked out as if it was never on. Lines imported from statements stay.', confirmLabel: 'Remove', danger: true })) {
-      save([], 'Daily charge removed')
+    if (await confirm({ title: 'Remove the standing order?', message: 'Everything is worked out as if it was never on. Lines imported from statements stay.', confirmLabel: 'Remove', danger: true })) {
+      save([], 'Standing order removed')
     }
   }
 
   return (
     <Card className="space-y-4 p-4">
       <div>
-        <p className="text-xs font-semibold text-muted">Daily charge</p>
+        <p className="text-xs font-semibold text-muted">Standing order</p>
         <p className="text-lg font-extrabold tracking-tight">
           {now > 0 ? `${formatMoney(now)} a day` : next ? `${formatMoney(next.amount)} a day from ${formatDate(next.from)}` : 'Off'}
         </p>
@@ -74,7 +74,7 @@ function ChargePanel({ who }) {
       {!on && found && (
         <div className="space-y-2 rounded-xl bg-brand-soft px-4 py-3 text-sm text-brand-ink">
           <p>Your statements show <span className="font-bold">{formatMoney(found.amount)} a day</span> since {formatDate(found.since)}.</p>
-          <Button size="sm" onClick={() => save([...charges.filter(c => c.from < found.since), { from: found.since, amount: found.amount }], 'Daily charge on')}>Keep counting it</Button>
+          <Button size="sm" onClick={() => save([...charges.filter(c => c.from < found.since), { from: found.since, amount: found.amount }], 'Standing order on')}>Keep counting it</Button>
         </div>
       )}
 
@@ -91,13 +91,13 @@ function ChargePanel({ who }) {
           amount={changing ? String(now || next?.amount || '') : ''}
           label={changing ? 'Save' : 'Turn on'}
           onCancel={changing ? () => setChanging(false) : null}
-          onSave={(c) => save([...charges.filter(x => x.from < c.from), c], changing ? 'Daily charge changed' : 'Daily charge on')}
+          onSave={(c) => save([...charges.filter(x => x.from < c.from), c], changing ? 'Standing order changed' : 'Standing order on')}
         />
       )}
       {!on && charges.length > 0 && <Button variant="link" onClick={removeAll}>Remove its history</Button>}
 
       <ul className="space-y-1 text-xs leading-relaxed text-muted">
-        <li>For kinds of Yehulu account with a daily charge ("Standing Order" on the statement). No 0.2% fee.</li>
+        <li>For kinds of Yehulu account that take a fixed amount each day ("Standing Order" on the statement). No 0.2% fee.</li>
         <li>Sunday's is taken on Monday. It isn't taken when there isn't enough money.</li>
         <li>When you import a statement, its own lines count instead. Don't also add them by hand.</li>
       </ul>
@@ -112,10 +112,10 @@ export default function ChargeSettings() {
   const who = account.cloud ? (canPick && account.members.some(m => m.id === picked) ? picked : me) : null
 
   return (
-    <SettingsPanel title="Daily charge" description={`For ${account.name}. Off unless you turn it on.`}>
+    <SettingsPanel title="Standing order" description={`For ${account.name}. Off unless you turn it on.`}>
       <AccountTabs />
       {account.cloud && !account.chargesReady ? (
-        <Card className="p-4 text-sm text-muted">The daily charge isn't available online yet (database update 017).</Card>
+        <Card className="p-4 text-sm text-muted">The standing order isn't available online yet (database update 017).</Card>
       ) : (
         <>
           {canPick && (

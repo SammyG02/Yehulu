@@ -3,7 +3,7 @@ import { NavLink } from 'react-router'
 const TABS = [
   ['/settings/accounts', 'Accounts'],
   ['/settings/logic', 'Rate'],
-  ['/settings/charge', 'Charge'],
+  ['/settings/charge', 'Standing'],
   ['/settings/sharing', 'Sharing'],
 ]
 

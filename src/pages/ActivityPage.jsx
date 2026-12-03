@@ -141,7 +141,7 @@ export default function ActivityPage() {
                       {month.charge > 0 && (
                         <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                           <span>
-                            <span className="block font-semibold">Daily charge</span>
+                            <span className="block font-semibold">Standing order</span>
                             <span className="block text-xs text-muted">Expected, until the next statement</span>
                           </span>
                           <span className="font-bold tabular-nums text-neg"><Amount value={month.charge} sign="−" /></span>
