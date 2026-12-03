@@ -238,7 +238,8 @@ function Review({ result, fileCount, onDone, onCancel }) {
     if (!into) return setError('Choose where it goes.')
     if (into === NEW && !name.trim()) return setError('Give the new account a name.')
     const outcome = await actions.importStatement({
-      importId, accountNo: result.accountNo, into, name: name.trim().slice(0, 40), memberId: who, transactions: result.transactions, anchors: result.anchors,
+      importId, accountNo: result.accountNo, into,
+      note: check ? `${check.matched} of ${check.days} days match the statement.` : '', name: name.trim().slice(0, 40), memberId: who, transactions: result.transactions, anchors: result.anchors,
       rates: result.rates, useRates: into === NEW || useRates, period: { from: result.from, to: result.to },
     })
     if (outcome.error) return setError(outcome.error)

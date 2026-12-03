@@ -662,7 +662,7 @@ export function SavingsProvider({ children }) {
    * Signed in, it's saved first: the screen only changes once it's kept.
    * Resolves to { added, skipped, accountId, name } or { error }.
    */
-  const importStatement = useCallback(async ({ importId, accountNo, into, name, memberId, transactions, anchors = [], rates, useRates, period }) => {
+  const importStatement = useCallback(async ({ importId, accountNo, note = '', into, name, memberId, transactions, anchors = [], rates, useRates, period }) => {
     const state = dataRef.current
     const cloud = modeRef.current
     const rateList = rates.map(r => ({ from: r.from, annualRate: r.annualRate, serviceCharge: SERVICE_CHARGE }))
@@ -684,7 +684,7 @@ export function SavingsProvider({ children }) {
         const { error, added, account, accountId } = await saveImport({
           importId, accountId: created.id, memberId: userId,
           newAccount: { name, yehuluNo: accountNo, refs: transactions.flatMap(t => (/^(gap|opening)-/.test(t.ref) ? [] : [t.ref, ...(t.legacyRefs ?? [])])) },
-          seen: seenOf([]), rows: created.transactions, removeIds: [], accountRates: newRates, memberRates: null, moves: [],
+          seen: seenOf([]), rows: created.transactions, removeIds: [], accountRates: newRates, memberRates: null, moves: [], note,
         })
         if (error) return { error }
         showToast(account ? `${added} transactions imported into ${account.name}` : "Saved. Couldn't refresh: check your connection.")
@@ -734,7 +734,7 @@ export function SavingsProvider({ children }) {
     if (target.cloud) {
       const { error, added, account, accountId } = await saveImport({
         importId, accountId: target.id, memberId: who, newAccount: null, seen: seenOf(ofMember(target.transactions, who)),
-        rows: fresh, removeIds: plan.remove, accountRates, memberRates, moves: plan.moved,
+        rows: fresh, removeIds: plan.remove, accountRates, memberRates, moves: plan.moved, note,
       })
       if (error) return { error }
       showToast(account ? done(added) : "Saved. Couldn't refresh: check your connection.")

@@ -124,6 +124,7 @@ test('an import is one request with everything in it', async () => {
     rows: [{ id: 'x', type: 'withdrawal', amount: 10, date: '2026-03-01', note: '', no_fee: true, ref: 'y:300:a', source: 's' }],
     remove_ids: ['b'], account_rates: [{ from: '2026-01-01', annual_rate: 35 }], member_rates: null,
     moves: [{ id: 't', from: '2026-11-01', to: '2026-11-02' }],
+    note: '',
   } }]])
 })
 

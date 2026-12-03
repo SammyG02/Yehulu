@@ -237,7 +237,7 @@ export const cloudApi = (client) => ({
    * Resolves to { accountId, added }. Throws a readable error; `unknown` on it
    * means nobody answered, so it may have been saved.
    */
-  async saveImport({ importId, accountId, memberId, newAccount, seen, rows, removeIds, accountRates, memberRates, moves }, waits = IMPORT_WAITS) {
+  async saveImport({ importId, accountId, memberId, newAccount, seen, rows, removeIds, accountRates, memberRates, moves, note = '' }, waits = IMPORT_WAITS) {
     const ratesJson = (rates) => (rates ? rates.map(r => ({ from: r.from, annual_rate: r.annualRate })) : null)
     const req = {
       import_id: importId, account_id: accountId, member_id: memberId, seen,
@@ -245,6 +245,8 @@ export const cloudApi = (client) => ({
       rows: rows.map(toImportRow), remove_ids: removeIds,
       account_rates: ratesJson(accountRates), member_rates: ratesJson(memberRates),
       moves: moves.map(m => ({ id: m.id, from: m.from, to: m.date })),
+      // For the bell's record of this import (migration 023).
+      note,
     }
     for (const wait of waits) {
       const stop = new AbortController()

@@ -1,7 +1,8 @@
 // GET /api/push/daily - the 9:00 (Ethiopia) notifications job, run by Vercel
 // Cron (see vercel.json). Vercel sends Authorization: Bearer <CRON_SECRET>.
 // Works out each person's weekly summary, goals reached and reminders, sends
-// them once, and records what was sent.
+// them once, and records what was sent. Goals reached and the weekly summary
+// also go in everyone's bell (migration 023), phone or not.
 
 import { planNotifications } from '../../src/lib/notify.js'
 import { rpc, send, todayInAddis } from '../_lib/app.js'
@@ -38,5 +39,19 @@ export default async function handler(req, res) {
       failed.push(err.message)
     }
   }
-  return send(res, failed.length && !phones ? 500 : 200, { today, people: users?.length ?? 0, notifications, delivered: phones, failed })
+  // The bell: for everyone, not only people with phones.
+  let notices = 0
+  try {
+    const everyone = await rpc('notice_due', { secret })
+    for (const user of everyone ?? []) {
+      const items = planNotifications(user, today)
+        .filter(n => n.kind === 'goal' || n.kind === 'weekly')
+        .map(n => ({ user_id: user.user_id, account_id: n.kind === 'goal' ? n.key.split(':')[0] : '', kind: n.kind, key: n.key, title: n.title, body: n.body, url: n.url }))
+      if (items.length) notices += await rpc('notice_add', { secret, items })
+    }
+  } catch (err) {
+    // A database without 023: the phones above were still told.
+    if (err.status !== 404) failed.push(`bell: ${err.message}`)
+  }
+  return send(res, failed.length && !phones && !notices ? 500 : 200, { today, people: users?.length ?? 0, notifications, delivered: phones, notices, failed })
 }
