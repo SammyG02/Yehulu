@@ -60,7 +60,7 @@ export function Bell() {
         )}
       </button>
       <Sheet open={open} onClose={close} title="Notifications">
-        <ApprovalsCard />
+        <ApprovalsCard onLeave={close} />
         {/* Waiting in your other accounts: open one to approve there. */}
         {elsewhere.length > 0 && (
           <ul className="mb-3 space-y-2">

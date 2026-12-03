@@ -8,6 +8,11 @@ import { X } from 'lucide-react'
  * Rendered into <body> so a parent with a blur or transform (like the top
  * bar) can't trap it.
  */
+// Open sheets, oldest first: Escape closes only the top one, and the page
+// can scroll again once the last one has closed.
+const openSheets = []
+let savedOverflow = ''
+
 export function Sheet({ open, onClose, title, children }) {
   const titleId = useId()
   const panelRef = useRef(null)
@@ -17,15 +22,18 @@ export function Sheet({ open, onClose, title, children }) {
   useEffect(() => {
     if (!open) return
     const previousFocus = document.activeElement
-    const onKey = (e) => { if (e.key === 'Escape') onCloseRef.current() }
+    const me = {}
+    openSheets.push(me)
+    const onKey = (e) => { if (e.key === 'Escape' && openSheets.at(-1) === me) onCloseRef.current() }
     document.addEventListener('keydown', onKey)
-    const { overflow } = document.body.style
+    if (openSheets.length === 1) savedOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     // Move focus inside, unless a field already took it with autoFocus.
     if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus()
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = overflow
+      openSheets.splice(openSheets.indexOf(me), 1)
+      if (openSheets.length === 0) document.body.style.overflow = savedOverflow
       previousFocus?.focus?.()
     }
   }, [open])

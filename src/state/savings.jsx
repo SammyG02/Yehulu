@@ -195,14 +195,27 @@ export function SavingsProvider({ children }) {
    * request was already shown, is not used.
    */
   const reloads = useRef({ started: 0, shown: 0 })
+  // The bell's notices: answers are used in the order the requests were made,
+  // and what was read here stays read even if an answer from before says not.
+  const noticeTurns = useRef({ started: 0, shown: 0 })
+  const readHere = useRef(new Set())
+  const SKIP = useRef(Symbol('older answer')).current
+  /** The latest notices: an array, null (the database has none, migration 020), undefined (couldn't fetch), or SKIP. */
+  const latestNotices = useCallback(async () => {
+    const turn = ++noticeTurns.current.started
+    const fetched = await fetchNotices(supabase)
+    if (fetched === undefined || turn < noticeTurns.current.shown) return fetched === undefined ? undefined : SKIP
+    noticeTurns.current.shown = turn
+    return fetched && fetched.map(n => (!n.readAt && readHere.current.has(n.id) ? { ...n, readAt: 'here' } : n))
+  }, [SKIP])
   const openNext = useRef(null) // an account just saved, to open as soon as it's here
   const reload = useCallback(async () => {
     if (!api || !userId) return null
     const turn = ++reloads.current.started
     try {
-      const [accounts, fetched] = await Promise.all([fetchAccounts(supabase, userId), fetchNotices(supabase)])
-      // Couldn't fetch the notices just now: keep the ones there are.
-      const notices = fetched === undefined ? dataRef.current.notices ?? null : fetched
+      const [accounts, fetched] = await Promise.all([fetchAccounts(supabase, userId), latestNotices()])
+      // Couldn't fetch the notices just now, or a newer answer is already shown: keep those.
+      const notices = fetched === undefined || fetched === SKIP ? dataRef.current.notices : fetched
       if (userRef.current !== userId) return null
       if (turn < reloads.current.shown) return accounts
       reloads.current.shown = turn
@@ -215,7 +228,7 @@ export function SavingsProvider({ children }) {
       if (userRef.current === userId && turn > reloads.current.shown) setCloudError(err.message)
       return null
     }
-  }, [userId, setData])
+  }, [userId, setData, latestNotices, SKIP])
 
   /** Copies every device account that has something in it to Supabase. */
   const uploadLocal = useCallback(async () => {
@@ -280,7 +293,7 @@ export function SavingsProvider({ children }) {
     let timer
     const later = () => { clearTimeout(timer); timer = setTimeout(reload, 200) }
     const channel = supabase.channel(`yehulu-${userId}`)
-    for (const table of ['accounts', 'account_members', 'rates', 'transactions', 'pending_changes', 'join_requests']) {
+    for (const table of ['accounts', 'account_members', 'rates', 'transactions']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, later)
     }
     channel.subscribe()
@@ -290,16 +303,36 @@ export function SavingsProvider({ children }) {
     }
   }, [userId, reload])
 
+  // Approval requests (migration 018): their own channel, joined only when
+  // the database has them, so a missing table can't stop the one above.
+  const hasApprovals = Boolean(cloudData?.accounts?.some(a => a.approvalsReady))
+  useEffect(() => {
+    if (!api || !userId || !hasApprovals) return
+    let timer
+    const later = () => { clearTimeout(timer); timer = setTimeout(reload, 200) }
+    const channel = supabase.channel(`yehulu-approvals-${userId}`)
+    for (const table of ['pending_changes', 'join_requests']) channel.on('postgres_changes', { event: '*', schema: 'public', table }, later)
+    channel.subscribe()
+    return () => {
+      clearTimeout(timer)
+      supabase.removeChannel(channel)
+    }
+  }, [userId, hasApprovals, reload])
+
   // The bell's notices: their own channel, joined only once the database has
   // them (a missing table would stop the channel above), and only they are
   // fetched again when they change.
-  const hasNotices = Boolean(cloudData?.notices)
+  // Joined unless the database is known to have no notices (null); while
+  // they couldn't be fetched (undefined), it keeps trying.
+  const noticesState = cloudData ? cloudData.notices : null
+  const hasNotices = noticesState !== null
+  const noticesUnknown = noticesState === undefined
   useEffect(() => {
     if (!api || !userId || !hasNotices) return
     let timer
     const refresh = async () => {
-      const notices = await fetchNotices(supabase)
-      if (userRef.current === userId && notices) setData(d => ({ ...d, notices }))
+      const notices = await latestNotices()
+      if (userRef.current === userId && notices !== undefined && notices !== SKIP) setData(d => ({ ...d, notices }))
     }
     const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 200) }
     const channel = supabase.channel(`yehulu-notices-${userId}`)
@@ -309,7 +342,16 @@ export function SavingsProvider({ children }) {
       clearTimeout(timer)
       supabase.removeChannel(channel)
     }
-  }, [userId, hasNotices, setData])
+  }, [userId, hasNotices, setData, latestNotices, SKIP])
+  // Not fetched yet: try again every 20 seconds until it works.
+  useEffect(() => {
+    if (!api || !userId || !noticesUnknown) return
+    const timer = setInterval(async () => {
+      const notices = await latestNotices()
+      if (userRef.current === userId && notices !== undefined && notices !== SKIP) setData(d => ({ ...d, notices }))
+    }, 20000)
+    return () => clearInterval(timer)
+  }, [userId, noticesUnknown, setData, latestNotices, SKIP])
 
   /** Runs a cloud save in the background. On failure: say so, then reload. */
   const remote = useCallback((run) => {
@@ -805,6 +847,7 @@ export function SavingsProvider({ children }) {
   const readNotices = useCallback((ids) => {
     const now = new Date().toISOString()
     const shown = new Set(ids)
+    for (const id of ids) readHere.current.add(id)
     setData(d => ({ ...d, notices: d.notices?.map(n => (n.readAt || !shown.has(n.id) ? n : { ...n, readAt: now })) }))
     remote(() => api.readNotices(ids))
   }, [setData, remote])

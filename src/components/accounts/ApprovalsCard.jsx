@@ -35,7 +35,7 @@ function Row({ title, detail, onApprove, onReject, onCancel, onOpen }) {
  * What's waiting for the owner's approval: new entries, changes and people who
  * want to join. The owner approves or rejects; members see their own waiting.
  */
-export function ApprovalsCard() {
+export function ApprovalsCard({ onLeave = null }) {
   const { account, isOwner, me, memberName, actions } = useSavings()
   if (!account.cloud) return null
   const entries = account.pending ?? []
@@ -59,7 +59,7 @@ export function ApprovalsCard() {
         ))}
         {entries.map(t => (
           <Row key={t.id} title={`${name(t.memberId)}: new ${t.type}`} detail={what(t)}
-            onOpen={t.memberId === me && !isOwner ? () => actions.editTransaction(t) : null}
+            onOpen={t.memberId === me && !isOwner ? () => { onLeave?.(); actions.editTransaction(t) } : null}
             onApprove={isOwner ? () => actions.decide('entry', t.id, true) : null} onReject={() => actions.decide('entry', t.id, false)} />
         ))}
         {changes.map(c => {
