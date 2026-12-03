@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { useSavings } from '../../state/hooks.js'
 import { AccountSwitcher } from '../accounts/AccountSwitcher.jsx'
 import { Button } from '../ui/Button.jsx'
+import { Bell } from './Bell.jsx'
 import { Logo } from './Logo.jsx'
 import { NAV_ITEMS } from './navigation.js'
 
@@ -35,7 +36,8 @@ export function TopBar() {
           </ul>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <Bell />
           <AccountSwitcher />
           <Button className="hidden md:inline-flex md:max-lg:px-3" onClick={() => actions.openComposer()} aria-label="New transaction">
             <Plus className="h-4 w-4" aria-hidden="true" /> <span className="md:max-lg:hidden">New transaction</span>

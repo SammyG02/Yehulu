@@ -132,6 +132,21 @@ async function readActivity(client, accountId) {
   }
 }
 
+/**
+ * Your notices for the bell, newest first. null: the database doesn't have
+ * them yet (migration 020). undefined: they couldn't be fetched just now.
+ */
+export async function fetchNotices(client) {
+  let data, error
+  try {
+    ({ data, error } = await client.from('notices').select('*').order('created_at', { ascending: false }).limit(100))
+  } catch {
+    return undefined
+  }
+  if (error) return error.code === 'PGRST205' || error.code === '42P01' ? null : undefined
+  return data.map(n => ({ id: n.id, accountId: n.account_id, kind: n.kind, title: n.title, body: n.body, url: n.url, readAt: n.read_at, createdAt: n.created_at }))
+}
+
 export async function fetchAccounts(client, userId) {
   const [accounts, members, profiles, rates, transactions] = await Promise.all([
     readAll(() => client.from('accounts').select('*').order('id')),
@@ -330,6 +345,10 @@ export const cloudApi = (client) => ({
   /** Owner: what = 'entry' | 'change' | 'join'. */
   async decide(accountId, what, id, approve) {
     check(await client.rpc('decide', { acc: accountId, what, id, approve }))
+  },
+  /** Marks these notices read (the ones you were shown). */
+  async readNotices(ids) {
+    if (ids.length) check(await client.from('notices').update({ read_at: new Date().toISOString() }).in('id', ids).is('read_at', null))
   },
   async joinAccount(code) {
     return check(await client.rpc('join_account', { code }))

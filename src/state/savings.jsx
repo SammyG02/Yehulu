@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useToday } from '../hooks/useToday.js'
 import { AuthContext, ConfirmContext, SavingsContext } from './contexts.js'
-import { cloudApi, fetchAccounts, seenOf } from '../lib/cloud.js'
+import { cloudApi, fetchAccounts, fetchNotices, seenOf } from '../lib/cloud.js'
 import { importChoices, planImport, planRemoval } from '../lib/statement.js'
 import { planLink } from '../lib/linkMembers.js'
 import { toDateKey } from '../lib/dates.js'
@@ -200,14 +200,16 @@ export function SavingsProvider({ children }) {
     if (!api || !userId) return null
     const turn = ++reloads.current.started
     try {
-      const accounts = await fetchAccounts(supabase, userId)
+      const [accounts, fetched] = await Promise.all([fetchAccounts(supabase, userId), fetchNotices(supabase)])
+      // Couldn't fetch the notices just now: keep the ones there are.
+      const notices = fetched === undefined ? dataRef.current.notices ?? null : fetched
       if (userRef.current !== userId) return null
       if (turn < reloads.current.shown) return accounts
       reloads.current.shown = turn
       setCloudError(null)
       const wanted = [openNext.current, dataRef.current.activeId, readCloudActive()].find(id => accounts.some(a => a.id === id))
       if (wanted === openNext.current) openNext.current = null
-      setData({ version: 4, activeId: wanted ?? accounts[0]?.id ?? null, accounts })
+      setData({ version: 4, activeId: wanted ?? accounts[0]?.id ?? null, accounts, notices })
       return accounts
     } catch (err) {
       if (userRef.current === userId && turn > reloads.current.shown) setCloudError(err.message)
@@ -278,7 +280,7 @@ export function SavingsProvider({ children }) {
     let timer
     const later = () => { clearTimeout(timer); timer = setTimeout(reload, 200) }
     const channel = supabase.channel(`yehulu-${userId}`)
-    for (const table of ['accounts', 'account_members', 'rates', 'transactions']) {
+    for (const table of ['accounts', 'account_members', 'rates', 'transactions', 'pending_changes', 'join_requests']) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, later)
     }
     channel.subscribe()
@@ -287,6 +289,27 @@ export function SavingsProvider({ children }) {
       supabase.removeChannel(channel)
     }
   }, [userId, reload])
+
+  // The bell's notices: their own channel, joined only once the database has
+  // them (a missing table would stop the channel above), and only they are
+  // fetched again when they change.
+  const hasNotices = Boolean(cloudData?.notices)
+  useEffect(() => {
+    if (!api || !userId || !hasNotices) return
+    let timer
+    const refresh = async () => {
+      const notices = await fetchNotices(supabase)
+      if (userRef.current === userId && notices) setData(d => ({ ...d, notices }))
+    }
+    const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 200) }
+    const channel = supabase.channel(`yehulu-notices-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, later)
+      .subscribe()
+    return () => {
+      clearTimeout(timer)
+      supabase.removeChannel(channel)
+    }
+  }, [userId, hasNotices, setData])
 
   /** Runs a cloud save in the background. On failure: say so, then reload. */
   const remote = useCallback((run) => {
@@ -778,6 +801,14 @@ export function SavingsProvider({ children }) {
     showToast(approve ? 'Approved' : 'Rejected')
   }, [setData, newOverdraft, confirm, remote, reload, showToast])
 
+  /** The bell was opened: everything in it is read. */
+  const readNotices = useCallback((ids) => {
+    const now = new Date().toISOString()
+    const shown = new Set(ids)
+    setData(d => ({ ...d, notices: d.notices?.map(n => (n.readAt || !shown.has(n.id) ? n : { ...n, readAt: now })) }))
+    remote(() => api.readNotices(ids))
+  }, [setData, remote])
+
   const cancelChange = useCallback((txnId) => {
     setData(d => withAccount(d, a => ({ ...a, changes: (a.changes ?? []).filter(c => c.transactionId !== txnId) })))
     remote(() => api.cancelChange(txnId))
@@ -949,6 +980,7 @@ export function SavingsProvider({ children }) {
     setApprovals,
     decide,
     cancelChange,
+    readNotices,
     setInvite,
     removeMember,
     addGuest,
@@ -979,7 +1011,7 @@ export function SavingsProvider({ children }) {
     showToast,
     dismissToast,
   }), [addTransaction, updateTransaction, deleteTransaction, updateGoal, renameAccount, addAccount, importStatement, dismissImport, removeStatement, deleteAccount,
-    switchAccount, changeRates, setMembersSeeAll, setApprovals, decide, cancelChange, setInvite, removeMember, addGuest, renameGuest, setMemberRates, setCharges, linkGuest, leaveAccount, joinAccount, invitePreview,
+    switchAccount, changeRates, setMembersSeeAll, setApprovals, decide, cancelChange, readNotices, setInvite, removeMember, addGuest, renameGuest, setMemberRates, setCharges, linkGuest, leaveAccount, joinAccount, invitePreview,
     uploadLocal, reload, showToast, dismissToast])
 
   const value = useMemo(() => ({
@@ -1003,6 +1035,8 @@ export function SavingsProvider({ children }) {
     canEdit,
     memberName,
     accounts: data.accounts,
+    // The bell's notices (signed in, migration 020), or null.
+    notices: cloudMode ? data.notices ?? null : null,
     account,
     goal: account.goal,
     transactions: mine,
