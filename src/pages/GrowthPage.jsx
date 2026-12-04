@@ -39,9 +39,10 @@ export default function GrowthPage() {
   )
   const horizon = picked === 'goal' && !goal ? 90 : picked
   const options = goal ? [...HORIZONS, { value: 'goal', label: 'Goal', long: 'goal' }] : HORIZONS
-  const plain = useLedger(typeof horizon === 'number' ? horizon : 1)
-  // One person's money with a monthly plan: the projection follows the plan.
+  // One person's money with a monthly plan: the projection follows the plan
+  // (then the plain ledger isn't needed beyond today).
   const monthly = scope === 'all' ? 0 : viewGoal.monthly
+  const plain = useLedger(typeof horizon === 'number' && !monthly ? horizon : 1)
   const { ledger, runsOut } = useMemo(() => {
     if (horizon !== 'goal' && !monthly) return { ledger: plain, runsOut: null }
     const end = horizon === 'goal'
@@ -84,7 +85,8 @@ export default function GrowthPage() {
                 </p>
                 {monthly !== 0 && (
                   <p className="mt-0.5 text-xs text-muted">
-                    With your plan: {monthly > 0 ? 'put in' : 'take out'} {formatMoney(Math.abs(monthly))} a month. <a href="#plan" className="font-semibold text-brand-ink underline underline-offset-2">Change</a>
+                    With {viewMember ? `${viewMember.name.split(' ')[0]}'s` : 'your'} plan: {monthly > 0 ? 'put in' : 'take out'} {formatMoney(Math.abs(monthly))} a month.
+                    {!viewMember && <> <a href="#plan" className="font-semibold text-brand-ink underline underline-offset-2">Change</a></>}
                   </p>
                 )}
                 {runsOut && <p className="mt-0.5 text-xs font-semibold text-neg">Your money runs out in {formatDate(runsOut, { month: 'long', year: 'numeric' })}.</p>}

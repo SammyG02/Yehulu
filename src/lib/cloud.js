@@ -139,7 +139,7 @@ async function readActivity(client, accountId) {
 export async function fetchNotices(client) {
   let data, error
   try {
-    ({ data, error } = await client.from('notices').select('*').order('created_at', { ascending: false }).limit(100))
+    ({ data, error } = await client.from('notices').select('*').order('created_at', { ascending: false }).limit(200))
   } catch {
     return undefined
   }

@@ -64,4 +64,5 @@ test('a plan to take out is kept', () => {
   assert.deepEqual(sanitizeGoal({ target: 5, monthly: -30000.456 }), { target: 5, monthly: -30000.46 })
   assert.deepEqual(sanitizeGoal({ monthly: 'x' }), { target: null, monthly: 0 })
   assert.deepEqual(sanitizeGoal({ monthly: -1e13 }), { target: null, monthly: 0 })
+  assert.deepEqual(sanitizeGoal({ monthly: 999999999999.996 }), { target: null, monthly: 0 }, 'rounds up to the limit: not kept')
 })

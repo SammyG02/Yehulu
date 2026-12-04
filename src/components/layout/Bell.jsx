@@ -30,8 +30,9 @@ export function Bell() {
   const waiting = accounts.reduce((n, a) => n + waitingIn(a), 0)
   const elsewhere = accounts.filter(a => a.id !== account.id && waitingIn(a) > 0).map(a => [a, waitingIn(a)])
   const unread = notices.filter(n => !n.readAt)
-  // Requests are counted as waiting while they wait; their notice isn't counted again.
-  const count = waiting + unread.filter(n => n.kind !== 'ask').length
+  // Requests are counted as waiting while they wait; their notice isn't counted
+  // again. Your own entries and imports are a record of what you did, not news.
+  const count = waiting + unread.filter(n => !['ask', 'mine', 'import'].includes(n.kind)).length
 
   // What's new stays marked while you read it; it's read once you close.
   const close = () => {

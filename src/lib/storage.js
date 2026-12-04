@@ -121,10 +121,10 @@ export const chargesOf = (account, memberId) =>
 /** Savings goal: a target balance, and a monthly plan: put in (positive) or take out (negative) each month. */
 export const sanitizeGoal = (goal) => {
   const target = Number(goal?.target)
-  const monthly = Number(goal?.monthly)
+  const monthly = Math.round(Number(goal?.monthly) * 100) / 100
   return {
     target: target > 0 ? Math.round(target * 100) / 100 : null,
-    monthly: Number.isFinite(monthly) && Math.abs(monthly) < 1e12 ? Math.round(monthly * 100) / 100 || 0 : 0,
+    monthly: Number.isFinite(monthly) && Math.abs(monthly) < 1e12 ? monthly || 0 : 0,
   }
 }
 

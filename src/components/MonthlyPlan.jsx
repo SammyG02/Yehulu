@@ -33,7 +33,8 @@ export function MonthlyPlan() {
     actions.updateGoal(sanitizeGoal({ target: goal.target, monthly: nextWay === 'out' ? -value : value }))
   }
 
-  const level = useMemo(() => levelWithdrawal({ transactions, rates, today }), [transactions, rates, today])
+  // Only worked out when it's shown (it's a year of simulations).
+  const level = useMemo(() => (way === 'out' ? levelWithdrawal({ transactions, rates, today }) : 0), [way, transactions, rates, today])
   const monthly = useDeferredValue(goal.monthly)
   const year = useMemo(
     () => (monthly ? simulatePlan({ transactions, rates, today, endDate: addMonths(today, 12), monthly }) : null),
@@ -47,7 +48,7 @@ export function MonthlyPlan() {
       <CardHeader title="Monthly plan" subtitle="Put in or take out the same amount each month, and see where it leads." />
       <div className="space-y-3 p-4">
         <Segmented options={WAYS} value={way} onChange={(w) => save(w, amount)} label="Put in or take out" />
-        <Field id="plan-amount" label={way === 'out' ? 'Take out each month' : 'Put in each month'} hint={`On the ${dayOfMonth(today)} of each month, from ${formatDate(addMonths(today, 1), { day: 'numeric', month: 'short' })}.`}>
+        <Field id="plan-amount" label={way === 'out' ? 'Take out each month' : 'Put in each month'} hint={`On the ${dayOfMonth(today)} of each month${parseDateKey(today).getDate() > 28 ? ' (or its last day)' : ''}, from ${formatDate(addMonths(today, 1), { day: 'numeric', month: 'short' })}.`}>
           <MoneyInput id="plan-amount" value={amount} onValueChange={(v) => save(way, v)} />
         </Field>
         {way === 'out' && level > 0 && (
