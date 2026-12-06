@@ -5,7 +5,7 @@ import { InstallBanner } from '../../components/InstallBanner.jsx'
 import { SettingsPanel } from '../../components/settings/SettingsUI.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { Card } from '../../components/ui/Card.jsx'
-import { disablePush, enablePush, isOnForMe, pushSupport, refreshHelper, waitForArrival } from '../../lib/push.js'
+import { disablePush, enablePush, isOnForMe, pushSupport } from '../../lib/push.js'
 import { supabase } from '../../lib/supabase.js'
 import { useAuth, useSavings } from '../../state/hooks.js'
 
@@ -28,7 +28,7 @@ function testResult(r) {
   if (r.server && !r.server.keysMatch) return [false, "The server's notification key doesn't match the app's (VAPID_PUBLIC_KEY and VITE_VAPID_PUBLIC_KEY in Vercel must be the same). Fix it, then turn notifications off and on here.", ...job]
   if (r.phones === 0) return [false, 'No phone is saved for you. Tap "Turn off", then "Turn on" again.', ...job]
   if (r.errors?.includes('keys')) return [false, 'The server is missing its notification keys (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel).', ...job]
-  if (r.sent > 0) return [true, `Sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}. It should show in a few seconds (leave the app to see it). If it doesn't, allow notifications for Yehulu in your phone's settings.`, ...job]
+  if (r.sent > 0) return [true, `Sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}. It should show in a few seconds. If it doesn't, check your phone: Settings → Notifications → Yehulu (allow notifications and banners), and that no Focus is on. Still nothing? Tap "Turn off", close Yehulu fully, open it again and "Turn on".`, ...job]
   if (r.gone > 0 && !r.errors?.length) return [false, 'Your phone\'s notification sign-up had expired. Tap "Turn off", then "Turn on" again.', ...job]
   return [false, `The push service refused it: ${(r.errors ?? []).join('; ') || 'no reason given'}.`, ...job]
 }
@@ -83,16 +83,8 @@ export default function NotificationsSettings() {
     setTest('sending')
     try {
       const { data } = await supabase.auth.getSession()
-      await refreshHelper()
-      // Listen before sending, so a quick arrival isn't missed.
-      const arrival = waitForArrival(Date.now(), 30000)
       const r = await fetch('/api/push/test', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } })
-      const result = testResult(await r.json().catch(() => ({ error: `The server answered ${r.status}.` })))
-      if (!result[0]) return setTest(result)
-      setTest([true, 'Sent. Stay on this page: checking that this phone gets it…'])
-      setTest(await arrival
-        ? [true, 'This phone received it and was told to show it. If you saw nothing, check the iPhone: Settings → Notifications → Yehulu (Allow Notifications, Banners), and that no Focus is on.']
-        : [false, 'Sent, but this phone hasn\'t reported getting it after 30 seconds. If the notification did show, all is well. If not: tap "Turn off", close Yehulu fully (swipe it away), open it again, then "Turn on" and test again.'])
+      setTest(testResult(await r.json().catch(() => ({ error: `The server answered ${r.status}.` }))))
     } catch {
       setTest([false, "Couldn't reach the server. Check your internet."])
     }
