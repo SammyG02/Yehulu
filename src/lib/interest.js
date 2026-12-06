@@ -341,6 +341,36 @@ export function simulateGroupLedger({ groups, rates, fromDate, endDate }) {
 }
 
 /**
+ * One month's statement from a ledger: where it started and ended, and what
+ * happened in between. For the current month, up to now (today's interest is
+ * credited tonight). Null for a month with no days yet, or none in the ledger.
+ *   { from, to, current, opening, deposits, withdrawals, fees, charges,
+ *     interest, serviceCharge, closing }
+ * opening + deposits - withdrawals - fees - charges + interest = closing.
+ */
+export function monthStatement(ledger, month, today) {
+  const days = ledger.filter(r => r.date.startsWith(month) && r.date <= today)
+  if (!days.length) return null
+  const last = days.at(-1)
+  const current = last.date === today
+  const credited = current ? days.slice(0, -1) : days
+  const sum = (rows, key) => rows.reduce((s, r) => s + r[key], 0)
+  return {
+    from: days[0].date,
+    to: last.date,
+    current,
+    opening: days[0].opening,
+    deposits: sum(days, 'deposits'),
+    withdrawals: sum(days, 'withdrawals') - sum(days, 'charges'),
+    fees: sum(days, 'fees'),
+    charges: sum(days, 'charges'),
+    interest: sum(credited, 'interest'),
+    serviceCharge: sum(credited, 'serviceCharge'),
+    closing: current ? last.available : last.balance,
+  }
+}
+
+/**
  * Interest month by month, newest first, from a ledger that covers today.
  * Only days before today count (today's interest is credited tonight), the
  * same rule as summarize(). `balance` is the balance at the end of the month,

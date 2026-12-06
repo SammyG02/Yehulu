@@ -29,6 +29,7 @@ export function Sheet({ open, onClose, title, children }) {
   useEffect(() => {
     if (!open) return
     const previousFocus = document.activeElement
+    const panel = panelRef.current
     const me = {}
     openSheets.push(me)
     const onKey = (e) => { if (e.key === 'Escape' && openSheets.at(-1) === me) onCloseRef.current() }
@@ -41,7 +42,10 @@ export function Sheet({ open, onClose, title, children }) {
       document.removeEventListener('keydown', onKey)
       openSheets.splice(openSheets.indexOf(me), 1)
       if (openSheets.length === 0) document.body.style.overflow = savedOverflow
-      previousFocus?.focus?.()
+      // Give focus back, unless something else (like a sheet opened from this
+      // one, with its field already focused) has it now.
+      const now = document.activeElement
+      if (!now || now === document.body || panel?.contains(now)) previousFocus?.focus?.()
       setTall(false)
       setDy(0)
       drag.current = null

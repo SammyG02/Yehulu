@@ -150,6 +150,40 @@ test('a shared account: everyone earns on their own money, and the days add up',
   assert.deepEqual(simulateGroupLedger({ groups: [a, []], rates, fromDate: endDate, endDate }), simulateLedger({ transactions: a, rates, fromDate: endDate, endDate }))
 })
 
+test('month statement: start + in - out - fees - standing order + interest = end', async () => {
+  const { monthStatement } = await import('./interest.js')
+  const rates = [{ from: '2026-01-01', annualRate: 0.4, serviceCharge: 0.1, dailyCharge: 10 }]
+  const today = '2026-11-19'
+  const ledger = simulateLedger({
+    transactions: [
+      { id: 'a', type: 'deposit', amount: 100000, date: '2026-09-20' },
+      { id: 'b', type: 'withdrawal', amount: 20000, date: '2026-10-10' },
+      { id: 'c', type: 'deposit', amount: 500, date: '2026-10-31' },
+      { id: 'd', type: 'deposit', amount: 300, date: today },
+    ],
+    rates, fromDate: today, endDate: '2026-12-31',
+  })
+  const near = (a, b) => Math.abs(a - b) < 0.005
+  const oct = monthStatement(ledger, '2026-10', today)
+  assert.equal(oct.from, '2026-10-01'); assert.equal(oct.to, '2026-10-31'); assert.equal(oct.current, false)
+  assert.ok(near(oct.opening, ledger.find(r => r.date === '2026-09-30').balance), 'starts where September ended')
+  assert.ok(near(oct.closing, ledger.find(r => r.date === '2026-10-31').balance))
+  assert.ok(near(oct.deposits, 500)); assert.ok(near(oct.withdrawals, 20000)); assert.ok(near(oct.fees, 40))
+  assert.ok(oct.charges > 0, 'the standing order is shown apart from withdrawals')
+  assert.ok(near(oct.opening + oct.deposits - oct.withdrawals - oct.fees - oct.charges + oct.interest, oct.closing))
+  // This month: up to now, the same balance as Home.
+  const nov = monthStatement(ledger, '2026-11', today)
+  assert.equal(nov.current, true); assert.equal(nov.to, today)
+  assert.ok(near(nov.closing, summarize(ledger, today).balance))
+  assert.ok(near(nov.interest, summarize(ledger, today).interestThisMonth))
+  assert.ok(near(nov.opening + nov.deposits - nov.withdrawals - nov.fees - nov.charges + nov.interest, nov.closing))
+  // September starts on the first deposit, from nothing.
+  const sep = monthStatement(ledger, '2026-09', today)
+  assert.equal(sep.from, '2026-09-20'); assert.equal(sep.opening, 0)
+  assert.equal(monthStatement(ledger, '2026-12', today), null)
+  assert.equal(monthStatement([], '2026-11', today), null)
+})
+
 test('interest by month: every month since the first deposit, newest first, matching the totals', async () => {
   const { interestByMonth } = await import('./interest.js')
   const rates = [{ from: '2026-01-01', annualRate: 0.4, serviceCharge: 0.1 }]

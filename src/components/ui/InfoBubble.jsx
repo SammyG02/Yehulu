@@ -16,8 +16,14 @@ export function InfoBubble({ label, ariaLabel, rows, tone = 'brand', className =
   const tip = useRef(null)
   const show = () => {
     const r = box.current?.getBoundingClientRect()
-    if (r) setAt({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) })
+    if (!r) return
+    const right = Math.max(8, window.innerWidth - r.right)
+    // Near the bottom of the screen (above the tab bar), it opens upward.
+    setAt(r.bottom > window.innerHeight * 0.6 ? { bottom: window.innerHeight - r.top + 6, right } : { top: r.bottom + 6, right })
   }
+  // Hover is for a mouse only: on a phone, a tap also "hovers", which opened
+  // the bubble and then the tap itself closed it again.
+  const mouse = (run) => (e) => { if (e.pointerType === 'mouse') run() }
   const hide = () => setAt(null)
   useEffect(() => {
     if (!open) return
@@ -37,7 +43,7 @@ export function InfoBubble({ label, ariaLabel, rows, tone = 'brand', className =
   const totalColour = { brand: 'text-brand-ink', neg: 'text-neg', muted: 'text-ink' }
 
   return (
-    <span ref={box} onMouseEnter={show} onMouseLeave={hide}>
+    <span ref={box} onPointerEnter={mouse(show)} onPointerLeave={mouse(hide)}>
       <button
         type="button"
         onClick={() => (open ? hide() : show())}
@@ -48,7 +54,7 @@ export function InfoBubble({ label, ariaLabel, rows, tone = 'brand', className =
         {label}
       </button>
       {open && createPortal(
-        <span ref={tip} role="tooltip" style={{ top: at.top, right: at.right }} className={`fixed z-[60] block ${width} rounded-xl border border-line bg-surface p-3 text-left text-xs font-normal shadow-float`}>
+        <span ref={tip} role="tooltip" style={at} className={`fixed z-[60] block ${width} rounded-xl border border-line bg-surface p-3 text-left text-xs font-normal shadow-float`}>
           <span className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 tabular-nums">
             {rows.map(([name, value, opt = {}], i) => {
               const last = i === rows.length - 1

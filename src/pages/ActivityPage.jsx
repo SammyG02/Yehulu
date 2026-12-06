@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Plus, ReceiptText } from 'lucide-react'
+import { ChevronRight, Plus, ReceiptText } from 'lucide-react'
 import { PageHeader } from '../components/layout/AppShell.jsx'
 import { ScopeSwitch } from '../components/accounts/ScopeSwitch.jsx'
 import { ApprovalsCard } from '../components/accounts/ApprovalsCard.jsx'
@@ -11,6 +11,7 @@ import { Segmented } from '../components/ui/Segmented.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { formatDate, formatMoney, formatSigned, plain } from '../lib/format.js'
 import { InfoBubble } from '../components/ui/InfoBubble.jsx'
+import { MonthStatementSheet } from '../components/MonthStatementSheet.jsx'
 
 import { feeOf } from '../lib/interest.js'
 import { useLedger, useSavings } from '../state/hooks.js'
@@ -34,6 +35,8 @@ export default function ActivityPage() {
   // Follows the View menu: everyone's (as far as you may see), yours, or one member's.
   const { viewTransactions: transactions, today, actions } = useSavings()
   const [filter, setFilter] = useState('all')
+  // The month whose statement is open ('YYYY-MM'), or null.
+  const [statement, setStatement] = useState(null)
   // The daily charge worked out for each month so far (it isn't a transaction).
   const ledger = useLedger(1)
   const charges = useMemo(() => {
@@ -139,10 +142,13 @@ export default function ActivityPage() {
                         {formatDate(`${month.key}-01`, { month: 'long', year: 'numeric' })}
                       </h2>
                       {ends.has(month.key) && (
-                        <p className="text-xs text-muted">
-                          {ends.get(month.key).now ? 'Balance now' : `Balance on ${formatDate(ends.get(month.key).date, { day: 'numeric', month: 'short' })}`}:{' '}
-                          <span className="font-semibold tabular-nums text-ink">{formatMoney(ends.get(month.key).balance)}</span>
-                        </p>
+                        <button type="button" onClick={() => setStatement(month.key)} className="-mx-1 flex items-center rounded-md px-1 text-left text-xs text-muted hover:bg-sunken" aria-label={`${formatDate(`${month.key}-01`, { month: 'long', year: 'numeric' })} statement`}>
+                          <span>
+                            {ends.get(month.key).now ? 'Balance now' : `Balance on ${formatDate(ends.get(month.key).date, { day: 'numeric', month: 'short' })}`}:{' '}
+                            <span className="font-semibold tabular-nums text-ink">{formatMoney(ends.get(month.key).balance)}</span>
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
                       )}
                     </div>
                     {(month.items.length > 0 || month.charge > 0) && <InfoBubble
@@ -180,6 +186,7 @@ export default function ActivityPage() {
           )}
         </>
       )}
+      <MonthStatementSheet month={statement} ledger={ledger} onClose={() => setStatement(null)} />
     </div>
   )
 }
