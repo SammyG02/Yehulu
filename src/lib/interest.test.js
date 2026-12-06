@@ -170,6 +170,8 @@ test('interest by month: every month since the first deposit, newest first, matc
   assert.ok(Math.abs(months[0].interest - summary.interestThisMonth) < 1e-9)
   // October's closing balance is the balance on Oct 31.
   assert.equal(months[1].balance, ledger.find(r => r.date === '2026-10-31').balance)
+  // This month's is the balance now, the same as Home.
+  assert.equal(months[0].balance, summary.balance)
   assert.deepEqual(interestByMonth([], today), [])
 })
 

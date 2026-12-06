@@ -9,7 +9,7 @@ import { Button } from '../components/ui/Button.jsx'
 import { Card } from '../components/ui/Card.jsx'
 import { Segmented } from '../components/ui/Segmented.jsx'
 import { usePageTitle } from '../hooks/usePageTitle.js'
-import { formatDate, formatSigned, plain } from '../lib/format.js'
+import { formatDate, formatMoney, formatSigned, plain } from '../lib/format.js'
 import { InfoBubble } from '../components/ui/InfoBubble.jsx'
 
 import { feeOf } from '../lib/interest.js'
@@ -41,6 +41,16 @@ export default function ActivityPage() {
     for (const r of ledger) if (r.charges > 0 && r.date <= today) byMonth.set(r.date.slice(0, 7), (byMonth.get(r.date.slice(0, 7)) ?? 0) + r.charges)
     return byMonth
   }, [ledger, today])
+  // Each month's balance at its end (with the last day's interest), or now for
+  // this month: the same figure as Home. Months still to come have none.
+  const ends = useMemo(() => {
+    const byMonth = new Map()
+    for (const r of ledger) {
+      if (r.date > today) break
+      byMonth.set(r.date.slice(0, 7), r.date === today ? { now: true, balance: r.available } : { date: r.date, balance: r.balance })
+    }
+    return byMonth
+  }, [ledger, today])
 
   const { months, totalIn, totalOut } = useMemo(() => {
     const list = transactions
@@ -69,8 +79,12 @@ export default function ActivityPage() {
         outSum += sum
       }
     }
+    // Every month shows, with its balance, even one with nothing in it.
+    if (filter === 'all') {
+      for (const key of ends.keys()) if (!groups.has(key)) groups.set(key, { key, items: [], net: 0, in: 0, out: 0, fees: 0 })
+    }
     return { months: [...groups.values()].sort((a, b) => b.key.localeCompare(a.key)), totalIn: inSum, totalOut: outSum }
-  }, [transactions, filter, today, charges])
+  }, [transactions, filter, today, charges, ends])
 
   const addButton = (
     <Button className="hidden md:inline-flex" onClick={() => actions.openComposer()}>
@@ -120,10 +134,18 @@ export default function ActivityPage() {
               {months.map(month => (
                 <section key={month.key} aria-labelledby={`month-${month.key}`}>
                   <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 -mx-4 flex items-baseline justify-between bg-canvas/90 px-5 py-2 backdrop-blur md:top-16 md:mx-0 md:px-1">
-                    <h2 id={`month-${month.key}`} className="text-sm font-bold">
-                      {formatDate(`${month.key}-01`, { month: 'long', year: 'numeric' })}
-                    </h2>
-                    <InfoBubble
+                    <div>
+                      <h2 id={`month-${month.key}`} className="text-sm font-bold">
+                        {formatDate(`${month.key}-01`, { month: 'long', year: 'numeric' })}
+                      </h2>
+                      {ends.has(month.key) && (
+                        <p className="text-xs text-muted">
+                          {ends.get(month.key).now ? 'Balance now' : `Balance on ${formatDate(ends.get(month.key).date, { day: 'numeric', month: 'short' })}`}:{' '}
+                          <span className="font-semibold tabular-nums text-ink">{formatMoney(ends.get(month.key).balance)}</span>
+                        </p>
+                      )}
+                    </div>
+                    {(month.items.length > 0 || month.charge > 0) && <InfoBubble
                       label={formatSigned(Math.abs(month.net), month.net >= 0 ? 'deposit' : 'withdrawal')}
                       tone="muted"
                       className="text-xs font-semibold"
@@ -134,9 +156,11 @@ export default function ActivityPage() {
                         ['This month', `${month.net >= 0 ? '+' : '−'}${plain(Math.abs(month.net))}`, { tone: month.net >= 0 ? 'brand' : 'neg' }],
                       ]}
                       width="w-64"
-                    />
+                    />}
                   </div>
-                  <Card as="div" className="overflow-hidden">
+                  {month.items.length === 0 && !month.charge ? (
+                    <p className="px-1 text-xs text-muted">No transactions</p>
+                  ) : <Card as="div" className="overflow-hidden">
                     <ul className="divide-y divide-line">
                       {month.charge > 0 && (
                         <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -149,7 +173,7 @@ export default function ActivityPage() {
                       )}
                       {month.items.map(txn => <TransactionRow key={txn.id} txn={txn} showYear={false} />)}
                     </ul>
-                  </Card>
+                  </Card>}
                 </section>
               ))}
             </div>
