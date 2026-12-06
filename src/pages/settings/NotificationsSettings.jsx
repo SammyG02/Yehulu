@@ -5,7 +5,7 @@ import { InstallBanner } from '../../components/InstallBanner.jsx'
 import { SettingsPanel } from '../../components/settings/SettingsUI.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { Card } from '../../components/ui/Card.jsx'
-import { disablePush, enablePush, isOnForMe, pushSupport, waitForArrival } from '../../lib/push.js'
+import { disablePush, enablePush, isOnForMe, pushSupport, refreshHelper, waitForArrival } from '../../lib/push.js'
 import { supabase } from '../../lib/supabase.js'
 import { useAuth, useSavings } from '../../state/hooks.js'
 
@@ -83,15 +83,16 @@ export default function NotificationsSettings() {
     setTest('sending')
     try {
       const { data } = await supabase.auth.getSession()
+      await refreshHelper()
       // Listen before sending, so a quick arrival isn't missed.
-      const arrival = waitForArrival(20000)
+      const arrival = waitForArrival(Date.now(), 30000)
       const r = await fetch('/api/push/test', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } })
       const result = testResult(await r.json().catch(() => ({ error: `The server answered ${r.status}.` })))
       if (!result[0]) return setTest(result)
       setTest([true, 'Sent. Stay on this page: checking that this phone gets it…'])
       setTest(await arrival
         ? [true, 'This phone received it and was told to show it. If you saw nothing, check the iPhone: Settings → Notifications → Yehulu (Allow Notifications, Banners), and that no Focus is on.']
-        : [false, 'Sent, but this phone hasn\'t received it after 20 seconds. Tap "Turn off", close Yehulu fully (swipe it away), open it again, then "Turn on" and test again.'])
+        : [false, 'Sent, but this phone hasn\'t reported getting it after 30 seconds. If the notification did show, all is well. If not: tap "Turn off", close Yehulu fully (swipe it away), open it again, then "Turn on" and test again.'])
     } catch {
       setTest([false, "Couldn't reach the server. Check your internet."])
     }

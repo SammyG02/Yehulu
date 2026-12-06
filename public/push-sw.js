@@ -15,7 +15,10 @@ self.addEventListener('push', (event) => {
       badge: '/pwa-192.png',
       data: { url: data.url || '/' },
     })
-    // Tell an open Yehulu it arrived (the test in Settings uses this).
+    // Note that it arrived, and tell an open Yehulu (the test in Settings
+    // uses this; the note is still there if the page was paused).
+    const note = new Response(JSON.stringify({ at: Date.now(), title: data.title || '' }))
+    await caches.open('yehulu-push').then(c => c.put('/last-push', note)).catch(() => {})
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     for (const client of open) client.postMessage({ type: 'yehulu-push', title: data.title })
   })())

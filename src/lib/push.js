@@ -92,20 +92,45 @@ export async function enablePush(supabase) {
   return sub
 }
 
+/** Asks the phone for the newest notifications helper (iPhones keep an old one for a while). */
+export async function refreshHelper() {
+  try {
+    const reg = await inTime(navigator.serviceWorker.getRegistration('/'), 5000, '')
+    await inTime(reg?.update() ?? Promise.resolve(), 8000, '')
+  } catch { /* the test goes on with the helper there is */ }
+}
+
 /**
- * Resolves true when the phone's helper says a notification arrived (see
- * push-sw.js), false after `ms`. For the test: it tells "never arrived" apart
- * from "arrived but the phone didn't show it".
+ * Resolves true once the phone's helper notes a notification that arrived
+ * after `since` (a Date.now() time), false after `ms`. The helper writes the
+ * note down (push-sw.js), so it's found even if the page was paused while
+ * you were out of the app; a message from the helper is just the quick way.
  */
-export function waitForArrival(ms = 20000) {
+export function waitForArrival(since, ms = 30000) {
   return new Promise((done) => {
     const sw = navigator.serviceWorker
+    let over = false
+    const finish = (arrived) => {
+      if (over) return
+      over = true
+      clearInterval(poll)
+      clearTimeout(timer)
+      sw?.removeEventListener('message', got)
+      document.removeEventListener('visibilitychange', look)
+      done(arrived)
+    }
+    const look = async () => {
+      try {
+        const note = await (await window.caches?.match('/last-push', { cacheName: 'yehulu-push' }))?.json()
+        if (note?.at >= since) finish(true)
+      } catch { /* not there yet */ }
+    }
     const got = (e) => { if (e.data?.type === 'yehulu-push') finish(true) }
-    const timer = setTimeout(() => finish(false), ms)
-    function finish(arrived) { clearTimeout(timer); sw?.removeEventListener('message', got); done(arrived) }
-    if (!sw) return finish(false)
-    sw.addEventListener('message', got)
-    sw.startMessages?.()
+    const poll = setInterval(look, 1000)
+    const timer = setTimeout(async () => { await look(); finish(false) }, ms)
+    document.addEventListener('visibilitychange', look)
+    sw?.addEventListener('message', got)
+    sw?.startMessages?.()
   })
 }
 

@@ -27,7 +27,8 @@ if (Capacitor.isNativePlatform()) {
     }))
     .catch(() => {})
   window.caches?.keys()
-    .then((names) => names.forEach((n) => window.caches.delete(n)))
+    // ('yehulu-push' is the notifications helper's one small note, not a copy of the app.)
+    .then((names) => names.forEach((n) => { if (n !== 'yehulu-push') window.caches.delete(n) }))
     .catch(() => {})
 
   // New versions: reloads when you come back to the app, or offers an Update bar.
