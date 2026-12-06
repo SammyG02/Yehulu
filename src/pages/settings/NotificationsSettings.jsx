@@ -5,7 +5,8 @@ import { InstallBanner } from '../../components/InstallBanner.jsx'
 import { SettingsPanel } from '../../components/settings/SettingsUI.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import { Card } from '../../components/ui/Card.jsx'
-import { disablePush, enablePush, isOnForMe, pushSupport } from '../../lib/push.js'
+import { isIOS } from '../../lib/install.js'
+import { disablePush, enablePush, inTime, isOnForMe, pushSupport, refreshHelper } from '../../lib/push.js'
 import { supabase } from '../../lib/supabase.js'
 import { useAuth, useSavings } from '../../state/hooks.js'
 
@@ -28,7 +29,12 @@ function testResult(r) {
   if (r.server && !r.server.keysMatch) return [false, "The server's notification key doesn't match the app's (VAPID_PUBLIC_KEY and VITE_VAPID_PUBLIC_KEY in Vercel must be the same). Fix it, then turn notifications off and on here.", ...job]
   if (r.phones === 0) return [false, 'No phone is saved for you. Tap "Turn off", then "Turn on" again.', ...job]
   if (r.errors?.includes('keys')) return [false, 'The server is missing its notification keys (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel).', ...job]
-  if (r.sent > 0) return [true, `Sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}. It should show in a few seconds. If it doesn't, check your phone: Settings → Notifications → Yehulu (allow notifications and banners), and that no Focus is on. Still nothing? Tap "Turn off", close Yehulu fully, open it again and "Turn on".`, ...job]
+  if (r.sent > 0) {
+    const check = isIOS()
+      ? 'Settings → Notifications → Yehulu (allow notifications and banners), and that no Focus is on'
+      : "your phone's settings: notifications must be allowed for Yehulu (or this browser)"
+    return [true, `Sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}. It should show in a few seconds: leave Yehulu to see it. If it doesn't, check ${check}. Still nothing? Tap "Turn off", close Yehulu fully, open it again and "Turn on".`, ...job]
+  }
   if (r.gone > 0 && !r.errors?.length) return [false, 'Your phone\'s notification sign-up had expired. Tap "Turn off", then "Turn on" again.', ...job]
   return [false, `The push service refused it: ${(r.errors ?? []).join('; ') || 'no reason given'}.`, ...job]
 }
@@ -47,6 +53,7 @@ export default function NotificationsSettings() {
   const [hasApprovals, setHasApprovals] = useState(false)
 
   const load = useCallback(async () => {
+    refreshHelper()
     setOn(await isOnForMe(supabase).catch(() => false))
     const { data } = await supabase.from('push_settings').select('*').maybeSingle()
     if (data) setPrefs({ ...DEFAULTS, ...data })
@@ -82,9 +89,14 @@ export default function NotificationsSettings() {
   const sendTest = async () => {
     setTest('sending')
     try {
-      const { data } = await supabase.auth.getSession()
-      const r = await fetch('/api/push/test', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } })
-      setTest(testResult(await r.json().catch(() => ({ error: `The server answered ${r.status}.` }))))
+      // Never stuck on "Sending…": after 20 seconds it counts as no answer.
+      const stop = new AbortController()
+      const result = await inTime((async () => {
+        const { data } = await supabase.auth.getSession()
+        const r = await fetch('/api/push/test', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` }, signal: stop.signal })
+        return testResult(await r.json().catch(() => ({ error: `The server answered ${r.status}.` })))
+      })(), 20000, 'no answer').finally(() => stop.abort())
+      setTest(result)
     } catch {
       setTest([false, "Couldn't reach the server. Check your internet."])
     }

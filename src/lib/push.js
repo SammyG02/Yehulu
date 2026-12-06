@@ -22,7 +22,7 @@ const toBytes = (base64) => {
 }
 
 /** Rejects with `message` if `promise` takes longer than `ms`: nothing here may hang. */
-const inTime = (promise, ms, message) => Promise.race([
+export const inTime = (promise, ms, message) => Promise.race([
   promise,
   new Promise((_, fail) => setTimeout(() => fail(new Error(message)), ms)),
 ])
@@ -45,11 +45,19 @@ async function runningHelper() {
   return reg
 }
 
-/** This phone's current subscription, or null. */
+/** This phone's current subscription, or null. Gives up after 8 seconds (a stuck helper). */
 export async function currentSubscription() {
   if (pushSupport() !== 'ok') return null
-  const reg = await navigator.serviceWorker.getRegistration('/')
-  return (await reg?.pushManager.getSubscription()) ?? null
+  return inTime((async () => {
+    const reg = await navigator.serviceWorker.getRegistration('/')
+    return (await reg?.pushManager.getSubscription()) ?? null
+  })(), 8000, "The phone didn't answer. Close Yehulu fully, open it again, and try again.")
+}
+
+/** Asks for the newest copy of the notifications helper (phones keep an old one for a while). */
+export function refreshHelper() {
+  if (pushSupport() !== 'ok') return
+  navigator.serviceWorker.getRegistration('/').then(reg => reg?.update()).catch(() => {})
 }
 
 /**
@@ -60,7 +68,7 @@ export async function currentSubscription() {
 export async function isOnForMe(supabase) {
   const sub = await currentSubscription()
   if (!sub) return false
-  const { data } = await supabase.from('push_subscriptions').select('endpoint').eq('endpoint', sub.endpoint).maybeSingle()
+  const { data } = await inTime(supabase.from('push_subscriptions').select('endpoint').eq('endpoint', sub.endpoint).maybeSingle(), 10000, 'No answer from the server.')
   return Boolean(data)
 }
 
@@ -78,7 +86,11 @@ export async function enablePush(supabase) {
   const reg = await inTime(runningHelper(), 15000, `The phone's notifications helper didn't start. ${again}`)
   // A fresh sign-up each time: an old one may be stuck or belong to someone else.
   const old = await reg.pushManager.getSubscription()
-  if (old) await inTime(old.unsubscribe(), 10000, `The phone didn't let go of the old sign-up. ${again}`).catch(() => {})
+  if (old) {
+    // Its saved row too, so nothing keeps sending to an address that's gone.
+    await inTime(supabase.from('push_subscriptions').delete().eq('endpoint', old.endpoint), 10000, '').catch(() => {})
+    await inTime(old.unsubscribe(), 10000, '').catch(() => {})
+  }
   const sub = await inTime(
     reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(KEY) }),
     20000, `The phone didn't answer when signing up for notifications. ${again}`,
