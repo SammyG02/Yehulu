@@ -38,6 +38,20 @@ test('goal reached: sent once per account and target', () => {
   assert.equal(planNotifications(higher, MONDAY).filter(n => n.kind === 'goal').length, 0, 'not before it is reached')
 })
 
+test('month closed: early in the month, last month\'s exact closing balance, once, and opens its statement', () => {
+  const n = planNotifications(user(), '2026-11-02').find(x => x.kind === 'month')
+  const ledger = simulateLedger({ transactions: [{ type: 'deposit', amount: 100000, date: '2026-10-01' }], rates: [{ from: '2026-01-01', annualRate: 0.4, serviceCharge: 0.1 }], fromDate: '2026-11-02', endDate: '2026-11-02' })
+  const end = ledger.find(r => r.date === '2026-10-31').balance
+  assert.equal(n.key, 'acc:2026-10')
+  assert.equal(n.url, '/activity?statement=2026-10')
+  assert.equal(n.title, 'October closed')
+  assert.ok(n.body.includes(`Br ${end.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`), n.body)
+  assert.equal(planNotifications(user({ sent: ['month|acc:2026-10'] }), '2026-11-03').filter(x => x.kind === 'month').length, 0, 'once')
+  assert.equal(planNotifications(user(), '2026-11-08').filter(x => x.kind === 'month').length, 0, 'not after the first week')
+  assert.equal(planNotifications(user(), '2026-10-02').filter(x => x.kind === 'month').length, 0, 'no money last month: nothing')
+  assert.equal(planNotifications(user({ settings: { month: false } }), '2026-11-02').filter(x => x.kind === 'month').length, 0)
+})
+
 test('monthly reminder: on the chosen day, once a month, only with a monthly amount', () => {
   const u = user({ settings: { reminder_day: 23 }, accounts: [account({ goal: { target: null, monthly: 10000 } })] })
   const r = planNotifications(u, MONDAY).find(n => n.kind === 'reminder')

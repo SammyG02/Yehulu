@@ -3,7 +3,8 @@
 // Works out each person's weekly summary, goals reached and reminders, sends
 // them once, and records what was sent. Goals reached and the weekly summary
 // also go in everyone's bell (migration 023), phone or not, whatever their
-// phone settings: those switches are about phone notifications.
+// phone settings: those switches are about phone notifications. Each month's
+// closing balance goes in the bell only.
 
 import { planNotifications } from '../../src/lib/notify.js'
 import { rpc, send, todayInAddis } from '../_lib/app.js'
@@ -29,7 +30,7 @@ export default async function handler(req, res) {
     // stops halfway, nobody gets the same notification again tomorrow, and
     // one person's problem doesn't stop everyone else's.
     try {
-      for (const n of planNotifications(user, today)) {
+      for (const n of planNotifications(user, today).filter(n => n.kind !== 'month')) {
         const { sent, gone } = await sendToPhones(user.phones ?? [], n)
         phones += sent
         notifications++
@@ -54,8 +55,8 @@ export default async function handler(req, res) {
   for (const user of everyone) {
     try {
       const items = planNotifications({ ...user, settings: {} }, today)
-        .filter(n => n.kind === 'goal' || n.kind === 'weekly')
-        .map(n => ({ user_id: user.user_id, account_id: n.kind === 'goal' ? n.key.split(':')[0] : '', kind: n.kind, key: n.key, title: n.title, body: n.body, url: n.url }))
+        .filter(n => n.kind === 'goal' || n.kind === 'weekly' || n.kind === 'month')
+        .map(n => ({ user_id: user.user_id, account_id: n.kind === 'weekly' ? '' : n.key.split(':')[0], kind: n.kind, key: n.key, title: n.title, body: n.body, url: n.url }))
       if (items.length) notices += await rpc('notice_add', { secret, items })
     } catch (err) {
       bellFailed.push(`bell: ${err.message}`)

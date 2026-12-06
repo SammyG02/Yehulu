@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight, Plus, ReceiptText } from 'lucide-react'
+import { useSearchParams } from 'react-router'
 import { PageHeader } from '../components/layout/AppShell.jsx'
 import { ScopeSwitch } from '../components/accounts/ScopeSwitch.jsx'
 import { ApprovalsCard } from '../components/accounts/ApprovalsCard.jsx'
@@ -33,10 +34,20 @@ const matches = (filter, txn, today) => {
 export default function ActivityPage() {
   usePageTitle('Activity')
   // Follows the View menu: everyone's (as far as you may see), yours, or one member's.
-  const { viewTransactions: transactions, today, actions } = useSavings()
+  const { viewTransactions: transactions, today, actions, scope, setScope } = useSavings()
   const [filter, setFilter] = useState('all')
   // The month whose statement is open ('YYYY-MM'), or null.
   const [statement, setStatement] = useState(null)
+  // From the bell ("October closed"): open that month's statement, for your
+  // own money (that's what the notice was about).
+  const [params, setParams] = useSearchParams()
+  const linked = params.get('statement')
+  useEffect(() => {
+    if (!/^\d{4}-\d{2}$/.test(linked ?? '')) return
+    if (scope !== 'me') setScope('me')
+    setStatement(linked)
+    setParams({}, { replace: true })
+  }, [linked, scope, setScope, setParams])
   // The daily charge worked out for each month so far (it isn't a transaction).
   const ledger = useLedger(1)
   const charges = useMemo(() => {
