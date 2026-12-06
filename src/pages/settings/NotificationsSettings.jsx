@@ -19,6 +19,20 @@ const KINDS = [
   ['approvals', 'Approvals', 'When something waits for your approval, and when yours is approved or not.'],
 ]
 
+/** What a test send found, in plain words: [ok, message, ...more]. */
+function testResult(r) {
+  const job = r.server?.morningJob === false
+    ? ["The 9:00 job isn't set up on the server (CRON_SECRET is missing in Vercel), so weekly and monthly summaries never go out."]
+    : []
+  if (r.error) return [false, r.error, ...job]
+  if (r.server && !r.server.keysMatch) return [false, "The server's notification key doesn't match the app's (VAPID_PUBLIC_KEY and VITE_VAPID_PUBLIC_KEY in Vercel must be the same). Fix it, then turn notifications off and on here.", ...job]
+  if (r.phones === 0) return [false, 'No phone is saved for you. Tap "Turn off", then "Turn on" again.', ...job]
+  if (r.errors?.includes('keys')) return [false, 'The server is missing its notification keys (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Vercel).', ...job]
+  if (r.sent > 0) return [true, `Sent to ${r.sent} phone${r.sent === 1 ? '' : 's'}. It should show in a few seconds (leave the app to see it). If it doesn't, allow notifications for Yehulu in your phone's settings.`, ...job]
+  if (r.gone > 0 && !r.errors?.length) return [false, 'Your phone\'s notification sign-up had expired. Tap "Turn off", then "Turn on" again.', ...job]
+  return [false, `The push service refused it: ${(r.errors ?? []).join('; ') || 'no reason given'}.`, ...job]
+}
+
 /** Notifications: turn them on for this phone, and choose which ones. */
 export default function NotificationsSettings() {
   const { user } = useAuth()
@@ -27,6 +41,7 @@ export default function NotificationsSettings() {
   const [on, setOn] = useState(null) // this phone subscribed?
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [test, setTest] = useState(null) // null, 'sending', or testResult()
   const [prefs, setPrefs] = useState(DEFAULTS)
   // The approvals switch needs migration 019; until then it's left out.
   const [hasApprovals, setHasApprovals] = useState(false)
@@ -61,6 +76,17 @@ export default function NotificationsSettings() {
       setError(err.message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  const sendTest = async () => {
+    setTest('sending')
+    try {
+      const { data } = await supabase.auth.getSession()
+      const r = await fetch('/api/push/test', { method: 'POST', headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } })
+      setTest(testResult(await r.json().catch(() => ({ error: `The server answered ${r.status}.` }))))
+    } catch {
+      setTest([false, "Couldn't reach the server. Check your internet."])
     }
   }
 
@@ -100,6 +126,18 @@ export default function NotificationsSettings() {
             </Button>
           </Card>
           {error && <p role="alert" className="rounded-xl bg-neg-soft px-4 py-3 text-sm text-neg">{error}</p>}
+          {on && (
+            <div className="space-y-2">
+              <Button variant="secondary" className="w-full" onClick={sendTest} disabled={test === 'sending'}>
+                {test === 'sending' ? 'Sending…' : 'Send a test notification'}
+              </Button>
+              {Array.isArray(test) && (
+                <div role="status" className={`space-y-1 rounded-xl px-4 py-3 text-sm ${test[0] ? 'bg-brand-soft text-brand-ink' : 'bg-neg-soft text-neg'}`}>
+                  {test.slice(1).map(line => <p key={line}>{line}</p>)}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Which kinds: only once this phone gets notifications at all. */}
           {on && <Card className="divide-y divide-line">

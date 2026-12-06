@@ -16,23 +16,26 @@ const setup = () => {
 }
 
 /**
- * Sends one notification to some phones. Returns { sent, gone } where `gone`
- * are phones the push service says no longer exist (to forget).
+ * Sends one notification to some phones. Returns { sent, gone, errors } where
+ * `gone` are phones the push service says no longer exist (to forget), and
+ * `errors` what the push services said for the others (status and reason).
  */
 export async function sendToPhones(phones, { title, body, url = '/' }) {
   if (!setup()) throw new Error('Push keys are not set on this server.')
   const payload = JSON.stringify({ title, body, url })
   let sent = 0
   const gone = []
+  const errors = []
   await Promise.all(phones.map(async (p) => {
     try {
       await webpush.sendNotification({ endpoint: p.endpoint, keys: { p256dh: p.p256dh, auth: p.auth } }, payload, { TTL: 60 * 60 * 12 })
       sent++
     } catch (err) {
       if (err.statusCode === 404 || err.statusCode === 410) gone.push(p.endpoint)
+      else errors.push(`${new URL(p.endpoint).hostname}: ${err.statusCode ?? ''} ${String(err.body || err.message).slice(0, 120)}`.trim())
     }
   }))
-  return { sent, gone }
+  return { sent, gone, errors }
 }
 
 /** Forgets phones the push service says no longer exist (needs CRON_SECRET). */
