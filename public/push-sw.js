@@ -8,12 +8,17 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch { data = { body: event.data?.text() } }
-  event.waitUntil(self.registration.showNotification(data.title || 'Yehulu', {
-    body: data.body || '',
-    icon: '/pwa-192.png',
-    badge: '/pwa-192.png',
-    data: { url: data.url || '/' },
-  }))
+  event.waitUntil((async () => {
+    await self.registration.showNotification(data.title || 'Yehulu', {
+      body: data.body || '',
+      icon: '/pwa-192.png',
+      badge: '/pwa-192.png',
+      data: { url: data.url || '/' },
+    })
+    // Tell an open Yehulu it arrived (the test in Settings uses this).
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of open) client.postMessage({ type: 'yehulu-push', title: data.title })
+  })())
 })
 
 self.addEventListener('notificationclick', (event) => {

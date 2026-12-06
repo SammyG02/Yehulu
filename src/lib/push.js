@@ -21,7 +21,29 @@ const toBytes = (base64) => {
   return Uint8Array.from(raw, c => c.charCodeAt(0))
 }
 
-const registration = () => navigator.serviceWorker.register('/push-sw.js', { scope: '/' })
+/** Rejects with `message` if `promise` takes longer than `ms`: nothing here may hang. */
+const inTime = (promise, ms, message) => Promise.race([
+  promise,
+  new Promise((_, fail) => setTimeout(() => fail(new Error(message)), ms)),
+])
+
+/**
+ * The notifications helper, registered (always the latest copy) and running.
+ * Waits for it to start itself, not for navigator.serviceWorker.ready, which
+ * can wait forever on iPhone when an older helper is stuck.
+ */
+async function runningHelper() {
+  const reg = await navigator.serviceWorker.register('/push-sw.js', { scope: '/', updateViaCache: 'none' })
+  const worker = reg.installing ?? reg.waiting
+  if (worker) {
+    await new Promise((done) => {
+      const check = () => { if (worker.state === 'activated' || worker.state === 'redundant') { worker.removeEventListener('statechange', check); done() } }
+      worker.addEventListener('statechange', check)
+      check()
+    })
+  }
+  return reg
+}
 
 /** This phone's current subscription, or null. */
 export async function currentSubscription() {
@@ -52,23 +74,48 @@ export async function enablePush(supabase) {
   if (support !== 'ok') throw new Error("This browser can't show notifications.")
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') throw new Error('Notifications are blocked for Yehulu. Allow them in your phone settings, then try again.')
-  const reg = await registration()
-  await navigator.serviceWorker.ready
-  const sub = (await reg.pushManager.getSubscription())
-    ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(KEY) })
+  const again = 'Close Yehulu fully (swipe it away), open it again, and tap "Turn on" again.'
+  const reg = await inTime(runningHelper(), 15000, `The phone's notifications helper didn't start. ${again}`)
+  // A fresh sign-up each time: an old one may be stuck or belong to someone else.
+  const old = await reg.pushManager.getSubscription()
+  if (old) await inTime(old.unsubscribe(), 10000, `The phone didn't let go of the old sign-up. ${again}`).catch(() => {})
+  const sub = await inTime(
+    reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(KEY) }),
+    20000, `The phone didn't answer when signing up for notifications. ${again}`,
+  )
   const json = sub.toJSON()
-  const { error } = await supabase.rpc('push_subscribe', { p_endpoint: json.endpoint, p_p256dh: json.keys.p256dh, p_auth: json.keys.auth })
+  const { error } = await inTime(
+    supabase.rpc('push_subscribe', { p_endpoint: json.endpoint, p_p256dh: json.keys.p256dh, p_auth: json.keys.auth }),
+    15000, "Couldn't save this phone: no answer from the server. Check your internet and try again.",
+  )
   if (error) throw new Error(error.message)
   return sub
 }
 
+/**
+ * Resolves true when the phone's helper says a notification arrived (see
+ * push-sw.js), false after `ms`. For the test: it tells "never arrived" apart
+ * from "arrived but the phone didn't show it".
+ */
+export function waitForArrival(ms = 20000) {
+  return new Promise((done) => {
+    const sw = navigator.serviceWorker
+    const got = (e) => { if (e.data?.type === 'yehulu-push') finish(true) }
+    const timer = setTimeout(() => finish(false), ms)
+    function finish(arrived) { clearTimeout(timer); sw?.removeEventListener('message', got); done(arrived) }
+    if (!sw) return finish(false)
+    sw.addEventListener('message', got)
+    sw.startMessages?.()
+  })
+}
+
 /** Stops notifications on this phone. */
 export async function disablePush(supabase) {
-  const sub = await currentSubscription()
+  const sub = await inTime(currentSubscription(), 10000, "The phone didn't answer. Close Yehulu fully, open it again, and try again.")
   if (!sub) return
-  const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
+  const { error } = await inTime(supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint), 15000, 'No answer from the server. Check your internet and try again.')
   // Keep the phone subscribed if the database still has it, so turning off
   // can be tried again (otherwise notifications would keep coming silently).
   if (error) throw new Error(`Couldn't turn notifications off: ${error.message}`)
-  await sub.unsubscribe().catch(() => {})
+  await inTime(sub.unsubscribe(), 10000, '').catch(() => {})
 }
