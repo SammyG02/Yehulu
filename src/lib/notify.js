@@ -1,6 +1,6 @@
 // What each person should be told this morning (the daily notifications job):
 // weekly interest summary (Sundays), goals reached, monthly deposit reminders,
-// and (bell only) each month's closing balance, to check against the bank.
+// and each month's closing balance, to check against the bank.
 // Uses the app's own interest maths, so the numbers match what they see.
 
 import { addDays } from './dates.js'
@@ -69,8 +69,9 @@ export function planNotifications(user, today) {
     }
     // Last month closed: in the first week of the month (in case a morning was
     // missed), once per account and month, if there was money in it. Opens
-    // that month's statement in Activity.
-    if (on('month') && Number(today.slice(8, 10)) <= 7 && a.monthEnd > 0.005) {
+    // that month's statement in Activity. The weekly switch covers it too
+    // ("Weekly and monthly summary").
+    if (on('weekly') && Number(today.slice(8, 10)) <= 7 && a.monthEnd > 0.005) {
       const name = new Date(`${lastMonthEnd}T00:00:00Z`).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
       add({
         kind: 'month', key: `${a.id}:${lastMonth}`, url: `/activity?statement=${lastMonth}`,

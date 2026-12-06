@@ -3,8 +3,8 @@
 // Works out each person's weekly summary, goals reached and reminders, sends
 // them once, and records what was sent. Goals reached and the weekly summary
 // also go in everyone's bell (migration 023), phone or not, whatever their
-// phone settings: those switches are about phone notifications. Each month's
-// closing balance goes in the bell only.
+// phone settings: those switches are about phone notifications. So does each
+// month's closing balance (on phones under the weekly switch).
 
 import { planNotifications } from '../../src/lib/notify.js'
 import { rpc, send, todayInAddis } from '../_lib/app.js'
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     // stops halfway, nobody gets the same notification again tomorrow, and
     // one person's problem doesn't stop everyone else's.
     try {
-      for (const n of planNotifications(user, today).filter(n => n.kind !== 'month')) {
+      for (const n of planNotifications(user, today)) {
         const { sent, gone } = await sendToPhones(user.phones ?? [], n)
         phones += sent
         notifications++

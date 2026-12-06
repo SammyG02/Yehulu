@@ -49,7 +49,7 @@ test('month closed: early in the month, last month\'s exact closing balance, onc
   assert.equal(planNotifications(user({ sent: ['month|acc:2026-10'] }), '2026-11-03').filter(x => x.kind === 'month').length, 0, 'once')
   assert.equal(planNotifications(user(), '2026-11-08').filter(x => x.kind === 'month').length, 0, 'not after the first week')
   assert.equal(planNotifications(user(), '2026-10-02').filter(x => x.kind === 'month').length, 0, 'no money last month: nothing')
-  assert.equal(planNotifications(user({ settings: { month: false } }), '2026-11-02').filter(x => x.kind === 'month').length, 0)
+  assert.equal(planNotifications(user({ settings: { weekly: false } }), '2026-11-02').filter(x => x.kind === 'month').length, 0)
 })
 
 test('monthly reminder: on the chosen day, once a month, only with a monthly amount', () => {

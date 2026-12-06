@@ -12,7 +12,7 @@ import { useAuth, useSavings } from '../../state/hooks.js'
 const SWITCH = 'mt-1 h-5 w-9 flex-shrink-0 cursor-pointer appearance-none rounded-full bg-line transition before:block before:h-4 before:w-4 before:translate-x-0.5 before:rounded-full before:bg-white before:shadow before:transition checked:bg-brand checked:before:translate-x-[1.1rem]'
 const DEFAULTS = { weekly: true, goal: true, reminder: true, reminder_day: 1, shared: true, approvals: true }
 const KINDS = [
-  ['weekly', 'Weekly interest summary', 'Sunday morning: what you earned this week and your balance.'],
+  ['weekly', 'Weekly and monthly summary', "Sunday morning: what you earned this week. Early each month: last month's closing balance, to check against the bank."],
   ['goal', 'Goal reached', 'The morning after your balance passes your savings goal.'],
   ['reminder', 'Monthly deposit reminder', "On a day you choose, if you've set a monthly amount in your goal."],
   ['shared', 'Money added to shared accounts', 'When someone adds money to an account you share and can see.'],
@@ -127,7 +127,7 @@ export default function NotificationsSettings() {
           {on && <p className="text-xs text-muted">These choices apply to all your phones. "Turn on" is for each phone.</p>}
           {on === false && (
             <p className="text-xs text-muted">
-              Once on, you choose which ones you get: weekly interest summary, goal reached, monthly deposit reminder,
+              Once on, you choose which ones you get: weekly and monthly summary, goal reached, monthly deposit reminder,
               and money added to shared accounts.
             </p>
           )}
